@@ -1,0 +1,84 @@
+# Windows x64 build of Sailing Diorama (explicitly requested for Mission 001).
+# Exports the Godot project with the official 4.7.2 Windows template and
+# uploads a portable folder (GitHub serves it as a ZIP): SailingDiorama.exe
+# with the game data embedded, plus README.txt. No installer.
+# Recipe adapted from VoxelRacing's windows-build workflow.
+name: Windows build
+
+on:
+  push:
+    branches: ["claude/**", "main"]
+    tags: ["mission-*"]
+  workflow_dispatch:
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.2"
+  GODOT_RELEASE: "4.7.2-stable"
+
+jobs:
+  export-windows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Names
+        id: n
+        run: |
+          short=$(echo "${GITHUB_SHA}" | cut -c1-7)
+          echo "short=$short" >> "$GITHUB_OUTPUT"
+          echo "artifact=SailingDiorama_Mission001_Windows_x64_${short}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Godot and export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.stable
+          key: godot-${{ env.GODOT_RELEASE }}-windows
+
+      - name: Download Godot and the Windows export template
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}"
+          mkdir -p ~/godot
+          curl -fsSL -o /tmp/godot.zip "${base}/Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          unzip -q -o /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_RELEASE}_linux.x86_64 ~/godot/godot
+          chmod +x ~/godot/godot
+          curl -fsSL -o /tmp/templates.tpz "${base}/Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          dest=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$dest"
+          unzip -q -o -j /tmp/templates.tpz "templates/version.txt" "templates/windows_release_x86_64.exe" "templates/windows_debug_x86_64.exe" -d "$dest"
+
+      - name: Import the project
+        run: ~/godot/godot --headless --path . --import || true
+
+      - name: Logic checks
+        run: ~/godot/godot --headless --path . -s tests/run_tests.gd
+
+      - name: Export Windows x64
+        run: |
+          set -euo pipefail
+          out="build/SailingDiorama"
+          mkdir -p "$out"
+          ~/godot/godot --headless --path . --export-release "Windows Desktop" "$out/SailingDiorama.exe"
+          test -s "$out/SailingDiorama.exe"
+          sed -e "s/{COMMIT}/${GITHUB_SHA}/g" tools/windows/README.txt > "$out/README.txt"
+          ls -la "$out"
+          # Sanity: the embedded game data must be inside the executable.
+          size=$(stat -c%s "$out/SailingDiorama.exe")
+          echo "exe size: $size bytes"
+          test "$size" -gt 30000000
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.n.outputs.artifact }}
+          path: build/SailingDiorama/
+          retention-days: 90
