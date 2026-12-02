@@ -1,11 +1,18 @@
-# Sailing Diorama — Mission 001: *The Little Ocean*
+# Sailing Diorama
 
-A small, standalone Godot 4.7 prototype: one semi-realistic voxel cruising yacht
-sailing on a square piece of sea, shown as a handcrafted diorama under a
-rotatable isometric-style camera. It's a feasibility pilot for a possible visual
-direction for *Between Horizons*. It is not a port of that game.
+A small, standalone Godot 4.7 prototype and a feasibility pilot for a possible
+visual direction for *Between Horizons* (not a port of it):
+
+* **Mission 001, *The Little Ocean*:** a semi-realistic voxel cruising yacht
+  sailing on a square piece of sea, shown as a handcrafted diorama under a
+  rotatable isometric-style camera.
+* **Mission 002, *Making Landfall*:** sail up to Saltmere's lighthouse, make
+  landfall, and arrive moored in a small harbour diorama. There you walk the
+  Captain around with point-and-click, visit the harbourmaster, the chandlery
+  and the café, then board again and cast off.
 
 ![Default view](docs/mission001/01_default_view.jpg)
+![Saltmere Harbour](docs/mission002/m2_02_harbour_overview.jpg)
 
 ## Run
 
@@ -26,6 +33,15 @@ direction for *Between Horizons*. It is not a port of that game.
 | F | furl / hoist sails | F3 | fps and draw-call overlay |
 | X | drop / weigh anchor | F11 | fullscreen |
 | [ ] / , . | wind strength / direction | Esc | quit |
+| L | make landfall at Saltmere when close (orange compass dot) | | |
+
+**In harbour:**
+* **Moving:** left-click to walk. WASD walks directly, to compare.
+* **Places:** click a place marked ◆ to go there and use it.
+* **Boarding:** the gangway takes you aboard; clicking the quay from aboard takes
+  you ashore.
+* **Leaving:** the helm casts off.
+* **View:** right or middle drag turns the view; the wheel zooms.
 
 ## How it works
 
@@ -101,6 +117,38 @@ It adds what WorldSailorSim didn't have:
 gentle depth of field for the miniature look, and procedural audio with no files:
 wind, water, sail flutter and diesel.
 
+## Mission 002: how the harbour works
+
+* **Scene flow:** `src/game/game.gd` is the root.
+  * It fades between `SeaScene` and `HarbourScene`, with a caption.
+  * It keeps the state that carries across: wind and harbour errands.
+* **Approach:** Saltmere sits at a fixed point in the sea.
+  * Its voxel islet, lighthouse and breakwater (`SeaLandmark`) slide into the
+    square as you near it. The voxel shader clips them at the diorama's edges.
+  * Within 26 m the HUD offers *Make landfall*.
+* **Harbour diorama** (`src/harbour`):
+  * `HarbourLayout` is pure data: surfaces, footprints, berths, and an
+    AStarGrid2D walk grid on 0.25 m cells with line-of-sight smoothing.
+  * `HarbourBuilder` builds the voxels once and caches them: a land block with a
+    cut-away earth section, a granite quay, a timber pontoon, ramp and finger,
+    six buildings, props and a fishing boat.
+  * The water is the same `OceanDiorama` with three walls; the quay closes the
+    fourth side.
+* **Point-and-click:**
+  * **Picking:** the mouse ray is tested against each place's boxes first, then
+    marched to the walking surface.
+  * **Snapping:** clicks snap to walkable ground within 0.9 m. Water, buildings
+    and unreachable spots show a red ring and a short message.
+  * **Walking:** the Captain follows the smoothed path, turning and easing in
+    and out. Paths include ramp heights.
+* **Captain** (`src/character`): eight voxel parts on joints.
+  * The walk is procedural, with hip and knee swing, a 2 cm bob and counter-swung
+    arms.
+  * He also has an idle with breathing and glancing about, and a seated pose.
+* **Boarding:** the walk from the shore end of the gangway continues aboard, in
+  the yacht's own space: gangway, side deck, over the coaming, into the cockpit.
+  Going ashore runs the same path backwards.
+
 ## Layout
 
 ```
@@ -108,15 +156,20 @@ src/voxel    VoxelGrid, VoxelMesher, MeshBuffer, voxel_model.gdshader
 src/sailing  SailingModel, Wind, SailPose          (pure logic, headless-testable)
 src/ocean    Waves (+ .gdshaderinc), OceanDiorama, WakeTrail, surface/wall/wake shaders
 src/yacht    YachtBuilder, Yacht, BoatMotion, ClothGrid, sail/flag shaders
-src/camera   OrbitCamera          src/ui  Hud          src/audio  Ambience
-src/main     main.tscn / main.gd: composition and the per-frame loop
-tests        run_tests.gd         tools   capture.gd (screenshots + perf), windows/README.txt
+src/sea      SeaScene (open-sea diorama loop), SeaLandmark (Saltmere's lighthouse islet)
+src/harbour  HarbourLayout (walk grid), HarbourBuilder (voxels), HarbourScene (point-and-click)
+src/character CaptainBuilder (voxel parts), Captain (path following + animation)
+src/game     Game (root, fades between scenes), WorldLook (sky, sun, DOF, shared voxel material)
+src/camera   OrbitCamera          src/ui  Hud, HarbourHud          src/audio  Ambience
+tests        run_tests.gd (logic), run_flow.gd (the whole harbour loop, headless)
+tools        capture.gd, capture_harbour.gd (screenshots + perf), windows/README.txt
 ```
 
 ## Checks
 
 ```
 godot --headless --path . -s tests/run_tests.gd
+godot --headless --path . --fixed-fps 60 -s tests/run_flow.gd
 xvfb-run godot --path . --rendering-driver vulkan -s tools/capture.gd -- --out=/tmp/shots --perf
 ```
 

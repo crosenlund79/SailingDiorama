@@ -9,3 +9,7 @@ Record only observations found during approved work. An item here is **not** per
 | 2026-12-02 | Only the leeward jib sheet is drawn; no lazy sheet, reefing or spinnaker. | Mission 001, rig detail |
 | 2026-12-02 | No headless test framework (GUT/GdUnit4) chosen yet; Mission 001 uses a plain SceneTree check script by request. | Mission 001, tests |
 | 2026-12-02 | The `custom/` asset resolver isn't implemented because Mission 001 has no file assets (everything is procedural). Needed once the first texture or sound file arrives. | Mission 001, assets |
+| 2026-12-02 | Tag pushes and tag creation through the API are refused from this cloud session, so recovery points are backup branches (`claude/backup-m001-2170c5e`). | M002, source control |
+| 2026-12-02 | The harbour camera can orbit behind the buildings, where they hide the quay. Consider limiting yaw or fading roofs when occluded. | M002, camera |
+| 2026-12-02 | Clicks on a non-interactive building or the fishing boat are refused rather than walking to the nearest front point. | M002, point-and-click |
+| 2026-12-02 | Harbour buildings at 0.125 m voxels push the frame to about 0.7 M primitives (shadows included). Fine for a GPU; consider coarser background houses if needed. | M002, performance |
