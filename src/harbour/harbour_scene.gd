@@ -73,6 +73,11 @@ func _ready() -> void:
 	ocean.with_plinth = false
 	add_child(ocean)
 	ocean.build(_voxel_mat)
+	# Sheltered harbour water: clearer, greener, glassy.
+	ocean.surface_material.set_shader_parameter("crest_tint", 0.04)
+	ocean.surface_material.set_shader_parameter("deep_color", Color(0.04, 0.22, 0.25))
+	ocean.surface_material.set_shader_parameter("mid_color", Color(0.07, 0.36, 0.38))
+	ocean.surface_material.set_shader_parameter("shallow_color", Color(0.24, 0.58, 0.54))
 
 	apply_art(ArtStyle.mode)
 	var parts := HarbourBuilder.build_mode(ArtStyle.mode)
@@ -114,9 +119,9 @@ func _ready() -> void:
 
 	camera = OrbitCamera.new()
 	camera.name = "Camera"
-	camera.DEFAULT_YAW = 16.0
-	camera.DEFAULT_PITCH = 37.0
-	camera.DEFAULT_DIST = 66.0
+	camera.DEFAULT_YAW = 22.0
+	camera.DEFAULT_PITCH = 32.0
+	camera.DEFAULT_DIST = 60.0
 	camera.MIN_DIST = 12.0
 	camera.MAX_DIST = 90.0
 	camera.MIN_PITCH = 10.0
@@ -302,7 +307,7 @@ var _art_nodes := {}
 ## Comparison presets (M002.1), identical in every art mode:
 ## 1 whole diorama, 2 low along the yacht's starboard side, 3 rooftops.
 const VIEWS := {
-	1: [16.0, 37.0, 66.0, null],
+	1: [22.0, 32.0, 60.0, null],
 	2: [90.0, 6.0, 17.0, Vector3(6.0, 1.7, 6.2)],
 	3: [24.0, 27.0, 21.0, Vector3(-10.5, 4.2, -7.5)],
 }

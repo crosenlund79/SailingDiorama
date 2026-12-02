@@ -47,10 +47,10 @@ void fragment() {
 	float n2 = texture(foam_noise, (v_sea + anchor_mod) / 1.5).r;
 	// Turbulent stern wash: about a beam wide, spreading and fading quickly.
 	float ww = 0.8 + 0.07 * v_age;
-	float wash = exp(-(m * m) / (ww * ww)) * exp(-v_age / 6.0);
+	float wash = exp(-(m * m) / (ww * ww)) * exp(-v_age / 3.5);
 	// Kelvin arms: thin broken lines at the ribbon edges.
 	float arm = exp(-pow((v_width - m) / (0.25 + 0.02 * v_age), 2.0)) * exp(-v_age / 11.0) * smoothstep(1.0, 3.0, v_age);
-	float f = (wash * 0.6 + arm * 0.45) * v_strength;
+	float f = (wash * 0.42 + arm * 0.55) * v_strength;
 	f *= smoothstep(0.2, 0.85, n * 0.55 + n2 * 0.6);
 	f *= smoothstep(0.0, 0.6, v_age);
 	ALBEDO = vec3(0.93, 0.96, 0.97) * light;

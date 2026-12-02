@@ -35,7 +35,7 @@ const C_NONSKID := Color(0.8, 0.79, 0.75)
 const C_GLASS := Color(0.07, 0.09, 0.11)
 const C_CANVAS := Color(0.24, 0.31, 0.39)
 const C_STEEL := Color(0.72, 0.74, 0.76)
-const C_WIRE := Color(0.42, 0.43, 0.45)
+const C_WIRE := Color(0.52, 0.53, 0.55)
 const C_ROPE := Color(0.86, 0.84, 0.78)
 const C_SPAR := Color(0.78, 0.8, 0.82)
 const C_DARK := Color(0.16, 0.17, 0.18)
@@ -461,7 +461,7 @@ static func transom_top() -> Vector3:
 
 
 func _add_rigging(buf: MeshBuffer) -> void:
-	var r := 0.017
+	var r := 0.02
 	var mh := masthead()
 	buf.add_tube(stem_head(), mh + Vector3(0, 0, -0.12), r, C_WIRE)            # forestay / furler
 	buf.add_tube(transom_top(), mh + Vector3(0, 0.08, 0.12), r, C_WIRE)        # backstay

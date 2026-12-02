@@ -29,6 +29,7 @@ var _mainsheet: MeshInstance3D
 var _jibsheet: MeshInstance3D
 var _jibsheet2: MeshInstance3D
 var _rode: MeshInstance3D
+var _cover: MeshInstance3D
 var _jib_clew := Vector3.ZERO
 var _jib_tack := Vector3.ZERO
 
@@ -46,6 +47,26 @@ func build(voxel_material: Material) -> void:
 	add_child(_boom_pivot)
 	_boom = MeshInstance3D.new()
 	_boom_pivot.add_child(_boom)
+	# Navy sail cover laced over the flaked main whenever she is furled.
+	var ck := PolyKit.new()
+	ck.box(Vector3(-0.2, -0.08, 0.12), Vector3(0.2, 0.5, YachtBuilder.BOOM_LEN - 0.3), Color(0.11, 0.18, 0.33), PolyKit.MATTE, PolyKit.Pattern.CANVAS, 0.12)
+	ck.box(Vector3(-0.14, 0.45, 0.0), Vector3(0.14, 0.68, 0.35), Color(0.11, 0.18, 0.33), PolyKit.MATTE, PolyKit.Pattern.CANVAS, 0.08)
+	_cover = MeshInstance3D.new()
+	_cover.mesh = ck.to_mesh(WorldLook.poly_material())
+	_cover.visible = false
+	_boom_pivot.add_child(_cover)
+	# Her name on the transom, in gilt.
+	var name_lbl := Label3D.new()
+	name_lbl.text = "WREN\nSALTMERE"
+	name_lbl.font_size = 64
+	name_lbl.pixel_size = 0.0032
+	name_lbl.line_spacing = -18.0
+	name_lbl.modulate = Color(0.86, 0.66, 0.3)
+	name_lbl.outline_size = 0
+	name_lbl.shaded = true
+	name_lbl.position = Vector3(0.0, 0.66, YachtBuilder.transom_z(0.66) + 0.035)
+	name_lbl.rotation = Vector3(deg_to_rad(20.0), 0.0, 0.0)   # lies on the raked transom
+	add_child(name_lbl)
 
 	var rz := YachtBuilder.RUDDER_Z
 	_rudder = Node3D.new()
@@ -208,6 +229,7 @@ func update_pose(m: SailingModel, p: SailPose, motion: BoatMotion) -> void:
 	var boom_pt := _boom_pivot.transform * Vector3(0, -0.22, 2.2)
 	var car := Vector3(clampf(sin(deg_to_rad(p.boom)) * 2.0, -0.85, 0.85), YachtBuilder.sheer(YachtBuilder.t_of(1.05)) + 0.12, 1.05)
 	_pose_line(_mainsheet, boom_pt, car)
+	_cover.visible = m.hoist < 0.12
 	# Anchor rode from the bow roller down into the water.
 	_rode.visible = m.anchored
 	if m.anchored:

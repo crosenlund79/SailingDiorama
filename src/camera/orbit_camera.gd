@@ -6,9 +6,9 @@ extends Camera3D
 ## eased; never goes under the water or inside the hull.
 
 # Defaults suit the sailing diorama; the harbour sets its own before _ready.
-var DEFAULT_YAW := 38.0
-var DEFAULT_PITCH := 31.0
-var DEFAULT_DIST := 92.0
+var DEFAULT_YAW := 40.0
+var DEFAULT_PITCH := 27.0
+var DEFAULT_DIST := 84.0
 var MIN_DIST := 11.0
 var MAX_DIST := 130.0
 var MIN_PITCH := 1.5

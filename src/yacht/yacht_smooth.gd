@@ -86,7 +86,7 @@ static func body(k: PolyKit) -> void:
 	for j in NJ:
 		var p0: Vector3 = tr[j]
 		var p1: Vector3 = tr[j + 1]
-		var n := Vector3(0, 0.36, 1).normalized()
+		var n := Vector3(0, -0.36, 1).normalized()   # raked transom faces aft and a little down
 		var q0 := Vector3(-p0.x, p0.y, p0.z)
 		var q1 := Vector3(-p1.x, p1.y, p1.z)
 		var pts := [q0, p0, p1, q1]

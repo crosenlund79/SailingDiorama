@@ -102,8 +102,11 @@ func _ready() -> void:
 		model.speed = 5.2 * SailingModel.KN
 		model.sheet = 0.36
 	waves.set_direction_now(model.wind.base_from_deg)
-	for i in 240:
+	# Pre-roll 25 s so the first frame already shows a settled wake behind her.
+	var keep := sea_pos
+	for i in 1500:
 		_simulate(1.0 / 60.0)
+	sea_pos = keep
 
 
 static func setup_input() -> void:

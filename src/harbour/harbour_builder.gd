@@ -9,7 +9,7 @@ extends RefCounted
 const L := preload("res://src/harbour/harbour_layout.gd")
 const BV := 0.125   ## building / pontoon voxel
 
-const C_COBBLE := Color(0.5, 0.48, 0.44)
+const C_COBBLE := Color(0.55, 0.52, 0.47)
 const C_COPING := Color(0.68, 0.66, 0.62)
 const C_GRANITE := Color(0.55, 0.54, 0.52)
 const C_ALGAE := Color(0.2, 0.26, 0.2)
@@ -60,18 +60,18 @@ static func _h(x: int, y: int, z: int) -> float:
 ## The six houses: same footprints (HarbourLayout.BUILDINGS), palette,
 ## windows and doors in every art mode.
 const HOUSES := [
-	{"key": "harbourmaster", "wall": Color(0.9, 0.89, 0.84), "trim": Color(0.2, 0.32, 0.5), "roof": Color(0.3, 0.33, 0.38), "door": Color(0.15, 0.27, 0.45),
+	{"key": "harbourmaster", "wall": Color(0.93, 0.91, 0.86), "trim": Color(0.16, 0.27, 0.44), "roof": Color(0.33, 0.36, 0.42), "door": Color(0.14, 0.25, 0.42),
 		"wall_h": 4.6, "ridge_x": true, "door_x": -6.25, "sign": "HARBOURMASTER", "jitter": 0.02, "windows": [["s", -8.2, 0.9, 0.875, 1.25], ["s", -4.3, 0.9, 0.875, 1.25],
 		["s", -8.2, 2.9, 0.875, 1.125], ["s", -6.25, 2.9, 0.875, 1.125], ["s", -4.3, 2.9, 0.875, 1.125], ["e", -8.3, 0.9, 0.875, 1.25], ["e", -8.3, 2.9, 0.875, 1.125], ["w", -8.3, 2.9, 0.875, 1.125]]},
-	{"key": "chandlery", "wall": Color(0.55, 0.16, 0.12), "trim": Color(0.92, 0.91, 0.87), "roof": Color(0.16, 0.16, 0.17), "door": Color(0.2, 0.26, 0.22),
+	{"key": "chandlery", "wall": Color(0.5, 0.17, 0.13), "trim": Color(0.93, 0.9, 0.82), "roof": Color(0.2, 0.2, 0.22), "door": Color(0.16, 0.3, 0.24),
 		"wall_h": 3.4, "ridge_x": false, "door_x": 8.75, "sign": "CHANDLERY", "pattern": 5, "jitter": 0.03, "windows": [["s", 6.6, 0.9, 1.0, 1.25], ["s", 10.9, 0.9, 1.0, 1.25], ["w", -8.0, 1.0, 1.0, 1.125], ["e", -8.0, 1.0, 1.0, 1.125]]},
-	{"key": "cafe", "wall": Color(0.86, 0.66, 0.36), "trim": Color(0.92, 0.91, 0.87), "roof": Color(0.62, 0.3, 0.2), "door": Color(0.17, 0.33, 0.26),
+	{"key": "cafe", "wall": Color(0.9, 0.7, 0.42), "trim": Color(0.93, 0.9, 0.82), "roof": Color(0.66, 0.33, 0.22), "door": Color(0.13, 0.38, 0.38),
 		"wall_h": 3.1, "ridge_x": true, "door_x": -12.6, "sign": "CAFÉ LANTERN", "jitter": 0.025, "windows": [["s", -16.2, 0.8, 1.25, 1.375], ["s", -14.4, 0.8, 1.25, 1.375], ["w", -7.9, 0.9, 1.0, 1.125]]},
-	{"key": "boatshed", "wall": Color(0.56, 0.58, 0.58), "trim": Color(0.92, 0.91, 0.87), "roof": Color(0.24, 0.25, 0.27), "door": Color(0.32, 0.27, 0.2),
+	{"key": "boatshed", "wall": Color(0.5, 0.57, 0.6), "trim": Color(0.93, 0.9, 0.82), "roof": Color(0.28, 0.3, 0.33), "door": Color(0.38, 0.3, 0.22),
 		"wall_h": 3.6, "ridge_x": false, "door_x": 17.25, "pattern": 5, "jitter": 0.03, "windows": [["w", -12.0, 1.0, 1.0, 1.125], ["s", 15.3, 1.0, 0.875, 1.0]]},
-	{"key": "cottage_w", "wall": Color(0.78, 0.82, 0.86), "trim": Color(0.92, 0.91, 0.87), "roof": Color(0.55, 0.27, 0.19), "door": Color(0.5, 0.18, 0.15),
+	{"key": "cottage_w", "wall": Color(0.66, 0.78, 0.72), "trim": Color(0.93, 0.9, 0.82), "roof": Color(0.6, 0.3, 0.21), "door": Color(0.55, 0.2, 0.18),
 		"wall_h": 2.9, "ridge_x": false, "door_x": -19.25, "jitter": 0.03, "windows": [["e", -13.8, 0.8, 1.0, 1.125]]},
-	{"key": "cottage_n", "wall": Color(0.9, 0.84, 0.7), "trim": Color(0.92, 0.91, 0.87), "roof": Color(0.3, 0.33, 0.38), "door": Color(0.2, 0.3, 0.42),
+	{"key": "cottage_n", "wall": Color(0.93, 0.87, 0.74), "trim": Color(0.93, 0.9, 0.82), "roof": Color(0.33, 0.36, 0.42), "door": Color(0.2, 0.32, 0.46),
 		"wall_h": 2.8, "ridge_x": true, "door_x": 1.0, "jitter": 0.03, "windows": [["s", -0.8, 0.8, 0.875, 1.125], ["s", 2.8, 0.8, 0.875, 1.125]]},
 ]
 
@@ -108,6 +108,7 @@ static func build_mode(m: int) -> Dictionary:
 		for spec in HOUSES:
 			HarbourPoly.house(pk, spec)
 		HarbourPoly.awning(pk)
+		HarbourPoly.dressing(pk)
 		pk.cylinder(Vector3(-5.5, L.LAND_Y, -12.0), 8.5, 0.06, 0.04, C_WHITE, PolyKit.GLOSS, 10)
 		b._gangway_poly(pk)
 		b._props(null)

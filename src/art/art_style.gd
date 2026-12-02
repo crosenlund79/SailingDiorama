@@ -9,7 +9,7 @@ enum Mode { VOXEL, HYBRID, TRADITIONAL }
 
 const NAMES := ["Voxel", "Hybrid", "Traditional 3D"]
 
-static var mode := Mode.HYBRID
+static var mode := Mode.TRADITIONAL
 ## Milliseconds spent building each mode's meshes (first use), for the report.
 static var build_ms := {}
 

@@ -158,6 +158,24 @@ func cylinder(a: Vector3, height: float, r0: float, r1: float, col: Color, kind:
 		up = up
 
 
+## UV sphere / ellipsoid (foliage, buoys, fender ends).
+func sphere(c: Vector3, r: Vector3, col: Color, kind: float = MATTE, seg: int = 12, rings: int = 8) -> void:
+	var base := verts.size()
+	for j in rings + 1:
+		var phi := PI * float(j) / rings
+		for i in seg + 1:
+			var th := TAU * float(i) / seg
+			var d := Vector3(sin(phi) * cos(th), cos(phi), sin(phi) * sin(th))
+			_v(c + d * r, Vector3(d.x / r.x, d.y / r.y, d.z / r.z).normalized(), col, kind, 0, Vector2.ZERO)
+	for j in rings:
+		for i in seg:
+			var a := base + j * (seg + 1) + i
+			var b := a + 1
+			var cc := a + seg + 2
+			var d2 := a + seg + 1
+			inds.append_array([a, b, cc, a, cc, d2])
+
+
 ## Tube from a to b (rope, rail, pipe).
 func tube(a: Vector3, b: Vector3, r: float, col: Color, kind: float = METAL, sides: int = 6) -> void:
 	var d := b - a

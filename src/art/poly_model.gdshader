@@ -63,11 +63,12 @@ void fragment() {
 	} else if (pat == 6) {     // hull paint, by height in yacht space: crisp lines like a painted model
 		float y = v_local.y;
 		float below_sheer = q.y;
-		vec3 topside = vec3(0.79, 0.775, 0.68);   // linear of the voxel topside cream
+		vec3 topside = vec3(0.8, 0.765, 0.64);    // warm cream topsides
 		vec3 navy = vec3(0.0088, 0.019, 0.06);
 		vec3 bottom = vec3(0.133, 0.0168, 0.0116);
 		c = topside;
 		if (below_sheer > 0.07 && below_sheer < 0.16) c = navy;
+		if (below_sheer > 0.205 && below_sheer < 0.222) c = vec3(0.62, 0.42, 0.12);   // gilt cove line
 		if (y < 0.13) c = navy;
 		if (y < 0.0) { c = bottom; rough_add = 0.35; }
 		// Three long portlights with rounded ends on each side.
@@ -80,7 +81,7 @@ void fragment() {
 			}
 		}
 	} else if (pat == 7) {     // teak deck with black caulking
-		c *= 1.0 - 0.45 * line(q.x, 0.1, 0.006);
+		c *= 1.0 - 0.32 * line(q.x, 0.1, 0.005);
 		c *= 0.92 + 0.1 * hash(vec2(floor(q.x / 0.1), floor(q.y / 2.3 + floor(q.x / 0.1) * 0.37)));
 	} else if (pat == 8) {     // canvas weave
 		c *= 0.96 + 0.04 * sin(q.x * 300.0) * sin(q.y * 300.0);
@@ -95,4 +96,8 @@ void fragment() {
 	SPECULAR = 0.4 + 0.3 * gloss;
 	METALLIC = metal * 0.4;
 	EMISSION = c * glow * 2.2;
+	// Painted and varnished surfaces get a thin clear coat: the soft second
+	// highlight that makes a scale model look cared for.
+	CLEARCOAT = gloss * (1.0 - glass) * 0.55 + (pat == 6 ? 0.35 : 0.0);
+	CLEARCOAT_ROUGHNESS = 0.18;
 }

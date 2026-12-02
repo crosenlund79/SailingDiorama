@@ -11,6 +11,11 @@ visual direction for *Between Horizons* (not a port of it):
   Captain around with point-and-click, visit the harbourmaster, the chandlery
   and the café, then board again and cast off.
 
+* **Traditional 3D refinement** (current lead direction, the default mode): golden-hour
+  lighting with soft shadows and gentle AO, a warm studio backdrop and vignette, a teal
+  sea and glassy harbour water, a clear-coated hull with gilt cove line and transom name,
+  a sail cover, and a curated harbour palette with trees, bunting, shutters and planters.
+  See [docs/traditional_refinement/](docs/traditional_refinement/).
 * **Mission 002.1, *Art Direction Shootout*:** the same yacht and harbour in
   three modelling techniques, switchable live: **1 Voxel** (refined),
   **2 Hybrid** (smooth hull, spars and roofs on voxel buildings and props) and

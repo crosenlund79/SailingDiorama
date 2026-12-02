@@ -10,8 +10,8 @@ render_mode cull_back, specular_schlick_ggx;
 uniform float depth = 4.2;
 uniform sampler2D foam_noise : repeat_enable, filter_linear_mipmap;
 uniform vec2 foam_sea = vec2(0.0);
-uniform vec3 top_color : source_color = vec3(0.13, 0.42, 0.46);
-uniform vec3 deep_color : source_color = vec3(0.015, 0.07, 0.12);
+uniform vec3 top_color : source_color = vec3(0.16, 0.48, 0.5);
+uniform vec3 deep_color : source_color = vec3(0.02, 0.09, 0.13);
 
 varying float v_surf;
 varying vec3 v_world;

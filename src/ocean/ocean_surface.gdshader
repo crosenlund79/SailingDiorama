@@ -15,11 +15,12 @@ uniform sampler2D foam_noise : repeat_enable, filter_linear_mipmap;
 uniform vec2 detail_off_a = vec2(0.0);
 uniform vec2 detail_off_b = vec2(0.0);
 uniform vec2 foam_sea = vec2(0.0);   // sea offset mod 9 m
-uniform vec3 deep_color : source_color = vec3(0.025, 0.14, 0.21);
-uniform vec3 mid_color : source_color = vec3(0.05, 0.29, 0.36);
-uniform vec3 shallow_color : source_color = vec3(0.16, 0.45, 0.48);
-uniform vec3 foam_color : source_color = vec3(0.92, 0.95, 0.96);
+uniform vec3 deep_color : source_color = vec3(0.03, 0.16, 0.22);
+uniform vec3 mid_color : source_color = vec3(0.04, 0.31, 0.37);
+uniform vec3 shallow_color : source_color = vec3(0.2, 0.53, 0.53);
+uniform vec3 foam_color : source_color = vec3(0.95, 0.96, 0.94);
 uniform float sea = 1.0;          // sea state 0.25..2.3
+uniform float crest_tint = 0.14;  // turquoise light through wave crests
 uniform float boat_speed = 0.0;   // m/s
 uniform vec2 boat_fwd = vec2(0.0, -1.0);
 
@@ -68,7 +69,7 @@ void fragment() {
 	vec3 col = mix(shallow_color, mid_color, smoothstep(0.0, 0.5, a));
 	col = mix(col, deep_color, smoothstep(0.35, 1.0, a));
 	// Light through the wave crests.
-	col = mix(col, shallow_color, smoothstep(0.0, 0.25, v_h / max(sea, 0.3)) * 0.22);
+	col = mix(col, shallow_color * 1.05, smoothstep(0.08, 0.3, v_h / max(sea, 0.3)) * crest_tint);
 
 	// Foam: crests, hull contact, bow wave; broken up by noise fixed to the sea.
 	float fn = texture(foam_noise, (v_p + foam_sea) / 9.0).r;

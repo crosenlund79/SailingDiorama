@@ -24,7 +24,7 @@ uniform float hoist = 1.0;
 uniform float furl_mode = 0.0;    // 0 main (drops), 1 jib (rolls)
 uniform float foot_shelf = 1.0;   // main: belly reduced along the boom
 uniform float phase = 0.0;
-uniform vec3 cloth_color : source_color = vec3(0.93, 0.915, 0.86);
+uniform vec3 cloth_color : source_color = vec3(0.95, 0.93, 0.87);
 uniform vec3 tape_color : source_color = vec3(0.78, 0.76, 0.7);
 uniform float panels = 10.0;
 
@@ -110,7 +110,10 @@ void fragment() {
 	}
 	c = mix(c, vec3(0.5, 0.05, 0.03), clamp(tt, 0.0, 1.0));
 	ALBEDO = c;
-	ROUGHNESS = 0.82;
-	SPECULAR = 0.3;
-	BACKLIGHT = c * 0.5;
+	// Soft self-shading toward the foot and a faint sheen: Dacron, not paper.
+	c *= 0.9 + 0.1 * smoothstep(0.0, 0.35, v);
+	ALBEDO = c;
+	ROUGHNESS = 0.72;
+	SPECULAR = 0.35;
+	BACKLIGHT = c * 0.62;
 }

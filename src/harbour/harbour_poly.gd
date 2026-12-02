@@ -167,8 +167,10 @@ static func house(k: PolyKit, spec: Dictionary) -> void:
 	k.box(Vector3(chx, base + wall_h, chz - 0.25), Vector3(chx + 0.5, base + total + 0.5, chz + 0.25), _c(HB.C_GRANITE * 0.85), PolyKit.MATTE, P.STONE, 0.02)
 	k.box(Vector3(chx - 0.06, base + total + 0.5, chz - 0.3), Vector3(chx + 0.56, base + total + 0.62, chz + 0.3), _c(HB.C_GRANITE * 0.7), PolyKit.MATTE, 0, 0.02)
 	# Windows: frame, glass, glazing bar, sill.
+	var shutters: bool = spec.key in ["cafe", "cottage_w", "cottage_n"]
 	for w in spec.windows:
 		_window(k, x0, z0, x1, z1, w[0], w[1], base + float(w[2]), w[3], w[4], trim)
+		_window_dressing(k, x0, z0, x1, z1, w[0], w[1], base + float(w[2]), w[3], w[4], _c(spec.door) if shutters else Color(0, 0, 0, 0))
 	# Door: frame, panel, knob, step; sign board above.
 	var dx: float = spec.door_x
 	k.box(Vector3(dx - 0.625, base, z1 - 0.02), Vector3(dx + 0.625, base + 2.25, z1 + 0.04), trim, PolyKit.GLOSS, 0, 0.015)
@@ -199,6 +201,82 @@ static func _window(k: PolyKit, x0: float, z0: float, x1: float, z1: float, side
 			k.box(Vector3(xf + s * o, y0 + bt, u - w * 0.5 + bt), Vector3(xf + s * (o + 0.005), y0 + h - bt, u + w * 0.5 - bt), glass, PolyKit.GLASS)
 			k.box(Vector3(xf + s * o, y0 + h * 0.5 - 0.03, u - w * 0.5 + bt), Vector3(xf + s * (o + 0.02), y0 + h * 0.5 + 0.03, u + w * 0.5 - bt), frame, PolyKit.GLOSS)
 			k.box(Vector3(xf, y0 - 0.08, u - w * 0.5 - 0.08), Vector3(xf + s * 0.14, y0, u + w * 0.5 + 0.08), white, PolyKit.MATTE, 0, 0.012)
+
+
+## Stone lintel over each window and, on the cottages and the cafe, a pair
+## of painted shutters: the small things that make a facade feel lived in.
+static func _window_dressing(k: PolyKit, x0: float, z0: float, x1: float, z1: float, side: String, u: float, y0: float, w: float, h: float, shutter: Color) -> void:
+	var stone := _c(HB.C_COPING)
+	var sw := w * 0.42
+	if side == "s" or side == "n":
+		var zf := z1 if side == "s" else z0
+		var s := 1.0 if side == "s" else -1.0
+		k.box(Vector3(u - w * 0.5 - 0.12, y0 + h, zf - s * 0.02), Vector3(u + w * 0.5 + 0.12, y0 + h + 0.14, zf + s * 0.07), stone, PolyKit.MATTE, 0, 0.015)
+		if shutter.a > 0.0:
+			for sx: float in [-1.0, 1.0]:
+				var xa := u + sx * (w * 0.5 + 0.03)
+				var xb := xa + sx * sw
+				k.box(Vector3(minf(xa, xb), y0, zf), Vector3(maxf(xa, xb), y0 + h, zf + s * 0.045), shutter, PolyKit.GLOSS, PolyKit.Pattern.PLANKS, 0.01)
+	else:
+		var xf := x1 if side == "e" else x0
+		var s := 1.0 if side == "e" else -1.0
+		k.box(Vector3(xf - s * 0.02, y0 + h, u - w * 0.5 - 0.12), Vector3(xf + s * 0.07, y0 + h + 0.14, u + w * 0.5 + 0.12), stone, PolyKit.MATTE, 0, 0.015)
+		if shutter.a > 0.0:
+			for sz: float in [-1.0, 1.0]:
+				var za := u + sz * (w * 0.5 + 0.03)
+				var zb := za + sz * sw
+				k.box(Vector3(xf, y0, minf(za, zb)), Vector3(xf + s * 0.045, y0 + h, maxf(za, zb)), shutter, PolyKit.GLOSS, PolyKit.Pattern.PLANKS, 0.01)
+
+
+## Lived-in dressing (Traditional): trees, bunting, rope coils, potted
+## plants, a grass verge and hedge closing the back of the quay.
+static func dressing(k: PolyKit) -> void:
+	var y := L.LAND_Y
+	# Grass verge and a low clipped hedge along the back edge.
+	k.box(Vector3(L.X0, y - 0.05, L.Z0), Vector3(L.X1, y + 0.03, L.Z0 + 0.42), Color(0.36, 0.48, 0.25), PolyKit.MATTE)
+	k.box(Vector3(L.X0 + 0.05, y, L.Z0 + 0.06), Vector3(L.X1 - 0.05, y + 0.55, L.Z0 + 0.36), Color(0.22, 0.36, 0.2), PolyKit.MATTE, 0, 0.12)
+	# Trees: turned trunk, clustered foliage (two greens).
+	for t in [[Vector3(-1.6, y, -11.6), 1.0], [Vector3(9.2, y, -13.2), 1.15], [Vector3(-14.8, y, -13.2), 0.9]]:
+		var p: Vector3 = t[0]
+		var s: float = t[1]
+		k.cylinder(p, 2.3 * s, 0.16 * s, 0.1 * s, Color(0.36, 0.27, 0.19), PolyKit.MATTE, 8)
+		var greens := [Color(0.3, 0.45, 0.22), Color(0.38, 0.52, 0.26), Color(0.26, 0.4, 0.2)]
+		var blobs := [[Vector3(0, 3.0, 0), 1.2], [Vector3(0.6, 2.6, 0.3), 0.85], [Vector3(-0.55, 2.55, -0.25), 0.8], [Vector3(0.1, 3.7, -0.2), 0.8], [Vector3(-0.2, 2.5, 0.6), 0.75]]
+		for i in blobs.size():
+			var b: Array = blobs[i]
+			var r: float = b[1] * s
+			k.sphere(p + (b[0] as Vector3) * s, Vector3(r, r * 0.88, r), greens[i % 3], PolyKit.MATTE, 12, 8)
+	# Potted bay trees by the doors.
+	for pp in [Vector3(-7.2, y, -5.35), Vector3(-5.3, y, -5.35), Vector3(-11.85, y, -5.35)]:
+		k.cylinder(pp, 0.36, 0.17, 0.21, Color(0.66, 0.36, 0.24), PolyKit.MATTE, 12)
+		k.cylinder(pp + Vector3(0, 0.36, 0), 0.32, 0.025, 0.025, Color(0.36, 0.27, 0.19), PolyKit.MATTE, 6)
+		k.sphere(pp + Vector3(0, 0.82, 0), Vector3(0.27, 0.27, 0.27), Color(0.3, 0.46, 0.22), PolyKit.MATTE, 12, 8)
+	# Rope coils on the quay by three bollards.
+	for c in [Vector3(-12.45, y, -3.7), Vector3(6.55, y, -3.7), Vector3(-0.45, y, -3.75)]:
+		for layer in 3:
+			var rr := 0.24 - layer * 0.045
+			var n := 14
+			for i in n:
+				var a0 := TAU * i / n
+				var a1 := TAU * (i + 1) / n
+				k.tube(c + Vector3(cos(a0) * rr, 0.035 + layer * 0.06, sin(a0) * rr), c + Vector3(cos(a1) * rr, 0.035 + layer * 0.06, sin(a1) * rr), 0.035, Color(0.84, 0.78, 0.62), PolyKit.MATTE, 6)
+	# Bunting strung along the quay between the lamp posts and the awning.
+	var flag_cols := [Color(0.16, 0.27, 0.44), Color(0.93, 0.9, 0.82), Color(0.72, 0.2, 0.16), Color(0.9, 0.7, 0.32), Color(0.13, 0.42, 0.42)]
+	for run in [[Vector3(-13.4, y + 2.3, -3.75), Vector3(-4.4, y + 3.05, -3.8)], [Vector3(-4.4, y + 3.05, -3.8), Vector3(4.6, y + 3.05, -3.8)]]:
+		var a: Vector3 = run[0]
+		var b: Vector3 = run[1]
+		var n := int(a.distance_to(b) / 0.42)
+		var prev := a
+		for i in n + 1:
+			var f := float(i) / n
+			var p := a.lerp(b, f) + Vector3(0, -0.75 * 4.0 * f * (1.0 - f), 0)
+			if i > 0:
+				k.tube(prev, p, 0.008, Color(0.85, 0.82, 0.74), PolyKit.MATTE, 3)
+				var m := (prev + p) * 0.5
+				var col: Color = flag_cols[i % flag_cols.size()]
+				k.tri(prev, p, m + Vector3(0, -0.24, 0), col, PolyKit.MATTE)
+				k.tri(prev, m + Vector3(0, -0.24, 0), p, col * 0.8, PolyKit.MATTE)
+			prev = p
 
 
 ## The polygon roof of a house spec (Hybrid and Traditional): straight
