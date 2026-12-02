@@ -132,5 +132,18 @@ func _init() -> void:
 	b = MeshBuffer.new()
 	_check(VoxelMesher.append(g, b) == 10, "two voxels = 10 faces")
 
+	# Harbour walk grid: quay -> pontoon is reachable, buildings and water are not.
+	var lay := HarbourLayout.new()
+	_check(lay.is_walkable(0.0, -6.0) and lay.is_walkable(2.7, 6.0), "quay and pontoon are walkable")
+	_check(not lay.is_walkable(-6.0, -8.0) and not lay.is_walkable(0.0, 10.0), "buildings and open water are not")
+	var path := lay.find_path(Vector3(-15.0, 1.4, -4.0), HarbourLayout.GANGWAY_SHORE)
+	_check(path.size() >= 2 and path[-1].distance_to(HarbourLayout.GANGWAY_SHORE) < 0.2, "path from the cafe to the gangway")
+	var on_grid := true
+	for i in range(1, path.size()):
+		on_grid = on_grid and lay.line_clear(Vector2(path[i - 1].x, path[i - 1].z), Vector2(path[i].x, path[i].z))
+	_check(on_grid, "every path segment stays on walkable ground")
+	_check(absf(HarbourLayout.surface_y(2.7, -1.2) - lerpf(1.4, 0.5, 0.5)) < 0.01, "ramp height halfway down")
+	_check(lay.find_path(Vector3(0, 1.4, -6), Vector3(0, 0, 10)).is_empty(), "no path into the water")
+
 	print("%d checks, %d failed" % [_count, _fails])
 	quit(1 if _fails > 0 else 0)

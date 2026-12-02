@@ -5,26 +5,39 @@ extends Camera3D
 ## close in and low it looks up at the sails from near deck level. Smoothly
 ## eased; never goes under the water or inside the hull.
 
-const DEFAULT_YAW := 38.0
-const DEFAULT_PITCH := 31.0
-const DEFAULT_DIST := 92.0
-const MIN_DIST := 11.0
-const MAX_DIST := 130.0
-const MIN_PITCH := 1.5
-const MAX_PITCH := 82.0
+# Defaults suit the sailing diorama; the harbour sets its own before _ready.
+var DEFAULT_YAW := 38.0
+var DEFAULT_PITCH := 31.0
+var DEFAULT_DIST := 92.0
+var MIN_DIST := 11.0
+var MAX_DIST := 130.0
+var MIN_PITCH := 1.5
+var MAX_PITCH := 82.0
+var FOV_FAR := 30.0
+var FOV_CLOSE := 52.0
+var CLOSE_FROM := 70.0         ## distance where closeness starts to rise
+var CLOSE_TO := 16.0           ## distance where closeness reaches 1
+## Left button orbits too (sailing). In the harbour the left button walks.
+var drag_with_left := true
+## Optional (closeness: float) -> Vector3 look-at point.
+var focus := Callable()
 
-var yaw := DEFAULT_YAW
-var pitch := DEFAULT_PITCH
-var dist := DEFAULT_DIST
-var _yaw_t := DEFAULT_YAW
-var _pitch_t := DEFAULT_PITCH
-var _dist_t := DEFAULT_DIST
+var yaw := 38.0
+var pitch := 31.0
+var dist := 92.0
+var _yaw_t := 38.0
+var _pitch_t := 31.0
+var _dist_t := 92.0
 var _dragging := false
 var water_height := Callable()   ## optional: (Vector2) -> float
 
 
 func _ready() -> void:
-	fov = 30.0
+	yaw = DEFAULT_YAW
+	pitch = DEFAULT_PITCH
+	dist = DEFAULT_DIST
+	reset_view()
+	fov = FOV_FAR
 	near = 0.1
 	far = 600.0
 	_apply()
@@ -38,13 +51,13 @@ func reset_view() -> void:
 
 ## 0 far (whole diorama) .. 1 close (admiring the sails).
 func closeness() -> float:
-	return 1.0 - smoothstep(16.0, 70.0, dist)
+	return 1.0 - smoothstep(CLOSE_TO, CLOSE_FROM, dist)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
+		if (mb.button_index == MOUSE_BUTTON_LEFT and drag_with_left) or mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
 			_dragging = mb.pressed
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_dist_t = clampf(_dist_t * 0.88, MIN_DIST, MAX_DIST)
@@ -75,9 +88,11 @@ func _process(dt: float) -> void:
 
 func _apply() -> void:
 	var c := closeness()
-	fov = lerpf(30.0, 52.0, c)
+	fov = lerpf(FOV_FAR, FOV_CLOSE, c)
 	# Look at the hull from afar; at the middle of the sail plan when close.
 	var target := Vector3(0.0, lerpf(0.6, 6.5, c), 0.0)
+	if focus.is_valid():
+		target = focus.call(c)
 	var p := deg_to_rad(pitch)
 	var y := deg_to_rad(yaw)
 	var offs := Vector3(sin(y) * cos(p), sin(p), cos(y) * cos(p)) * dist

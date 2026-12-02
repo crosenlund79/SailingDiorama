@@ -8,7 +8,7 @@ render_mode blend_mix, depth_draw_always, cull_back, specular_schlick_ggx;
 
 #include "res://src/ocean/waves.gdshaderinc"
 
-uniform float half_size = 24.0;
+uniform vec4 bounds = vec4(-24.0, -24.0, 24.0, 24.0);   // x0, z0, x1, z1
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform sampler2D detail_a : hint_normal, repeat_enable, filter_linear_mipmap;
 uniform sampler2D foam_noise : repeat_enable, filter_linear_mipmap;
@@ -28,7 +28,7 @@ varying float v_h;
 
 void vertex() {
 	vec2 p = VERTEX.xz;
-	float edge = clamp((half_size - max(abs(p.x), abs(p.y))) / 1.5, 0.0, 1.0);
+	float edge = clamp(min(min(p.x - bounds.x, bounds.z - p.x), min(p.y - bounds.y, bounds.w - p.y)) / 1.5, 0.0, 1.0);
 	vec3 o = wave_offset(p, edge);
 	VERTEX += o;
 	v_p = p;

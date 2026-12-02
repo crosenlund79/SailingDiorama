@@ -2,9 +2,13 @@ class_name Hud
 extends CanvasLayer
 ## Minimal, unobtrusive HUD: a small compass rose (heading, true wind) with
 ## wind / heading / speed / point of sail / trim / engine / anchor readouts,
-## a short-lived message line and a toggleable controls hint.
+## a short-lived message line and a toggleable controls hint. Mission 002:
+## the harbour's distance and bearing (orange mark on the compass) and a
+## "Make landfall" button when she is close enough.
 
-const HELP := "Steer A/D or ←/→   Trim W/S or ↑/↓   Tack T   Jibe J   Engine M   Sails F   Anchor X\nCamera: drag mouse to orbit & tilt, wheel to zoom · Q/E orbit · R/V tilt · +/− zoom · C reset view    Wind [ ] strength  , . direction    H hide help"
+signal landfall_pressed
+
+const HELP := "Steer A/D or ←/→   Trim W/S or ↑/↓   Tack T   Jibe J   Engine M   Sails F   Anchor X   Landfall L\nCamera: drag mouse to orbit & tilt, wheel to zoom · Q/E orbit · R/V tilt · +/− zoom · C reset view    Wind [ ] strength  , . direction    H hide help"
 
 var _panel: PanelContainer
 var _lines: Label
@@ -17,6 +21,9 @@ var _title_t := 7.0
 var _heading := 0.0
 var _wind_from := 0.0
 var _wind_kn := 0.0
+var _harbour_bearing := -1.0
+var _harbour_line := ""
+var _landfall: Button
 
 
 func _ready() -> void:
@@ -67,7 +74,29 @@ func _ready() -> void:
 	_title = _label(root, 16, Control.PRESET_TOP_LEFT)
 	_title.offset_left = 20
 	_title.offset_top = 16
-	_title.text = "THE LITTLE OCEAN  ·  Sailing Diorama, Mission 001"
+	_title.text = "THE LITTLE OCEAN  ·  Sailing Diorama"
+	_landfall = Button.new()
+	_landfall.text = "  ⚓  Make landfall at Saltmere  (L)  "
+	_landfall.add_theme_font_size_override("font_size", 17)
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = Color(0.06, 0.1, 0.16, 0.78)
+	bs.set_corner_radius_all(8)
+	bs.border_color = Color(0.95, 0.72, 0.35, 0.9)
+	bs.set_border_width_all(1)
+	bs.content_margin_top = 8
+	bs.content_margin_bottom = 8
+	for st in ["normal", "hover", "pressed", "focus"]:
+		var b2 := bs.duplicate() as StyleBoxFlat
+		if st == "hover":
+			b2.bg_color = Color(0.1, 0.16, 0.24, 0.9)
+		_landfall.add_theme_stylebox_override(st, b2)
+	_landfall.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_KEEP_SIZE)
+	_landfall.offset_top = 64
+	_landfall.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_landfall.visible = false
+	_landfall.focus_mode = Control.FOCUS_NONE
+	_landfall.pressed.connect(func() -> void: landfall_pressed.emit())
+	root.add_child(_landfall)
 
 
 func _label(parent: Control, size: int, preset: int) -> Label:
@@ -105,7 +134,7 @@ func update(m: SailingModel, dt: float) -> void:
 	if absf(m.twa) > 1.0 and absf(m.twa) < 179.0:
 		tack = "  (%s tack)" % ("starboard" if m.twa > 0.0 else "port")
 	var sails := "Set" if m.hoist > 0.98 else ("Furled" if m.hoist < 0.02 else ("Hoisting" if m.sails_wanted else "Furling"))
-	_lines.text = "WIND     %4.1f kn from %s (%03d°)\nHEADING  %03d°   SPEED  %4.1f kn\nSAILING  %s%s\nTRIM     %s  · sheet %d%%\nENGINE   %s   ANCHOR  %s   SAILS  %s" % [
+	_lines.text = _harbour_line + "WIND     %4.1f kn from %s (%03d°)\nHEADING  %03d°   SPEED  %4.1f kn\nSAILING  %s%s\nTRIM     %s  · sheet %d%%\nENGINE   %s   ANCHOR  %s   SAILS  %s" % [
 		m.wind.speed_kn, compass_name(m.wind.from_deg), int(round(m.wind.from_deg)) % 360,
 		int(round(m.heading)) % 360, m.speed_kn(),
 		"At anchor" if m.anchored else ("Motoring" if m.engine_on and m.hoist < 0.5 else SailingModel.point_of_sail(m.twa)), tack if not m.anchored else "",
@@ -120,6 +149,13 @@ func update(m: SailingModel, dt: float) -> void:
 		_title.modulate.a = clampf(_title_t / 1.5, 0.0, 1.0)
 
 
+func set_harbour(dist: float, bearing: float, in_range: bool) -> void:
+	_harbour_bearing = bearing
+	_harbour_line = "HARBOUR  Saltmere %s, bearing %03d°\n" % [
+		("%d m" % int(dist)) if dist < 1852.0 * 0.3 else ("%.1f nm" % (dist / 1852.0)), int(round(bearing)) % 360]
+	_landfall.visible = in_range
+
+
 func _draw_compass() -> void:
 	var c := _compass.size * 0.5
 	var r := minf(c.x, c.y) - 4.0
@@ -132,6 +168,11 @@ func _draw_compass() -> void:
 		_compass.draw_line(c + d * (r - l), c + d * r, Color(1, 1, 1, 0.45), 1.0, true)
 	var font := ThemeDB.fallback_font
 	_compass.draw_string(font, c + Vector2(-4, -r + 19), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.7))
+	# Harbour: small orange mark on the rim.
+	if _harbour_bearing >= 0.0:
+		var hbr := deg_to_rad(_harbour_bearing)
+		var hd := Vector2(sin(hbr), -cos(hbr))
+		_compass.draw_circle(c + hd * (r - 6.0), 4.0, Color(0.98, 0.62, 0.22, 0.95))
 	# Boat (heading).
 	var h := deg_to_rad(_heading)
 	var f := Vector2(sin(h), -cos(h))

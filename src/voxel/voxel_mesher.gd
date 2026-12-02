@@ -18,6 +18,7 @@ const MATTE := 1
 const GLOSS := 2
 const GLASS := 3
 const METAL := 4
+const GLOW := 5
 
 const AO_CURVE := [0.5, 0.68, 0.85, 1.0]
 const NORMALS := [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]

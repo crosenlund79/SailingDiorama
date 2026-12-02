@@ -1,8 +1,24 @@
+class_name SeaScene
 extends Node3D
-## Mission 001 - The Little Ocean. Composes the diorama (ocean, yacht, wake,
-## light, camera, HUD, sound) and runs the per-frame loop:
+## The open-sea diorama (Mission 001, "The Little Ocean"). Composes ocean,
+## yacht, wake, light, camera, HUD and sound and runs the per-frame loop:
 ## input -> sailing model -> sea offset & waves -> sail pose & boat motion ->
 ## visuals. The yacht stays at the origin; the sea moves past her.
+## Mission 002: Saltmere Harbour lies at a fixed spot in the sea; its islet
+## and breakwater slide into the square as she nears it, and close enough
+## the Captain can make landfall (emits `landfall_requested`).
+
+signal landfall_requested
+
+const HARBOUR_SEA := Vector2(-185.0, -135.0)   ## harbour entrance, sea coordinates (m)
+const LANDFALL_RANGE := 26.0
+const LANDMARK_SHOW := 60.0
+
+## Set by Game before adding the scene: start just outside the harbour.
+var start_near_harbour := false
+var wind_from := 40.0
+var wind_kn := 12.0
+var sea_pos := Vector2.ZERO                    ## where the yacht is in the sea
 
 var model := SailingModel.new()
 var pose := SailPose.new()
@@ -18,15 +34,18 @@ var ambience: Ambience
 var sun: DirectionalLight3D
 var _dof: CameraAttributesPractical
 var _stats: Label
-var _sheet_hold := 0.0
+var _landmark: MeshInstance3D
+var captain: Captain
+var _fast_travel_t := -10.0
+var _clock := 0.0
+var _requested := false
 
 
 func _ready() -> void:
-	_setup_input()
-	var voxel_mat := ShaderMaterial.new()
-	voxel_mat.shader = load("res://src/voxel/voxel_model.gdshader")
+	setup_input()
+	var voxel_mat := WorldLook.voxel_material()
 
-	_setup_world()
+	sun = WorldLook.setup(self)
 	ocean = OceanDiorama.new()
 	ocean.name = "Ocean"
 	add_child(ocean)
@@ -39,6 +58,19 @@ func _ready() -> void:
 	wake.name = "Wake"
 	add_child(wake)
 	wake.setup(ocean.foam_tex)
+	captain = Captain.new()
+	captain.name = "Captain"
+	yacht.add_child(captain)
+	captain.build(voxel_mat)
+	captain.position = Vector3(0.0, 0.62, 4.0)
+	var lm_mat := ShaderMaterial.new()
+	lm_mat.shader = voxel_mat.shader
+	lm_mat.set_shader_parameter("clip_half", OceanDiorama.SIZE * 0.5)
+	_landmark = MeshInstance3D.new()
+	_landmark.name = "Landmark"
+	_landmark.mesh = SeaLandmark.mesh(lm_mat)
+	_landmark.extra_cull_margin = 40.0
+	add_child(_landmark)
 
 	camera = OrbitCamera.new()
 	camera.name = "Camera"
@@ -46,12 +78,11 @@ func _ready() -> void:
 	add_child(camera)
 	# Miniature look: a gentle depth-of-field band around the yacht when the
 	# whole diorama is in view (post-process, so it includes the water).
-	_dof = CameraAttributesPractical.new()
-	_dof.dof_blur_amount = 0.05
-	camera.attributes = _dof
+	_dof = WorldLook.make_dof(camera)
 
 	hud = Hud.new()
 	add_child(hud)
+	hud.landfall_pressed.connect(_try_landfall)
 	ambience = Ambience.new()
 	add_child(ambience)
 	_stats = Label.new()
@@ -60,18 +91,25 @@ func _ready() -> void:
 	_stats.visible = false
 	hud.add_child(_stats)
 
-	# Start under way on a starboard beam reach, sails drawing.
-	model.wind.base_from_deg = 40.0
-	model.wind.base_kn = 12.0
-	model.heading = 312.0
-	model.speed = 5.2 * SailingModel.KN
-	model.sheet = 0.36
+	# Start under way on a beam reach, sails drawing: out at sea heading for
+	# the harbour, or just leaving it after casting off.
+	model.wind.base_from_deg = wind_from
+	model.wind.base_kn = wind_kn
+	if start_near_harbour:
+		sea_pos = HARBOUR_SEA + Vector2(16.0, 22.0)
+		model.heading = 125.0
+		model.speed = 3.0 * SailingModel.KN
+		model.sheet = 0.4
+	else:
+		model.heading = 312.0
+		model.speed = 5.2 * SailingModel.KN
+		model.sheet = 0.36
 	waves.set_direction_now(model.wind.base_from_deg)
 	for i in 240:
 		_simulate(1.0 / 60.0)
 
 
-func _setup_input() -> void:
+static func setup_input() -> void:
 	var map := {
 		"steer_left": [KEY_A, KEY_LEFT], "steer_right": [KEY_D, KEY_RIGHT],
 		"trim_in": [KEY_W, KEY_UP], "trim_out": [KEY_S, KEY_DOWN],
@@ -86,51 +124,6 @@ func _setup_input() -> void:
 			var ev := InputEventKey.new()
 			ev.physical_keycode = key
 			InputMap.action_add_event(action, ev)
-
-
-func _setup_world() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.3, 0.52, 0.8)
-	sky_mat.sky_horizon_color = Color(0.76, 0.84, 0.9)
-	sky_mat.ground_horizon_color = Color(0.87, 0.86, 0.82)
-	sky_mat.ground_bottom_color = Color(0.72, 0.73, 0.72)
-	sky_mat.ground_curve = 0.05
-	sky_mat.sun_angle_max = 20.0
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.85
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.05
-	env.glow_enabled = true
-	env.glow_intensity = 0.35
-	env.glow_hdr_threshold = 1.2
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.06
-	env.adjustment_contrast = 1.03
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-
-	sun = DirectionalLight3D.new()
-	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(-38.0, -32.0, 0.0)
-	sun.light_color = Color(1.0, 0.95, 0.86)
-	sun.light_energy = 1.5
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_split_1 = 0.35
-	sun.directional_shadow_blend_splits = true
-	sun.directional_shadow_max_distance = 140.0
-	sun.shadow_bias = 0.04
-	sun.shadow_normal_bias = 1.0
-	sun.shadow_blur = 1.2
-	add_child(sun)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -159,6 +152,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.message("Anchor down - lying head to wind" if model.anchored else "Anchor up - making sail")
 		KEY_H:
 			hud.toggle_help()
+		KEY_L:
+			_try_landfall()
 		KEY_F3:
 			_stats.visible = not _stats.visible
 		KEY_BRACKETLEFT:
@@ -184,32 +179,48 @@ func _process(delta: float) -> void:
 	var trim := Input.get_axis("trim_in", "trim_out")
 	if trim != 0.0:
 		model.sheet = clampf(model.sheet + trim * SailingModel.SHEET_RATE * dt, 0.0, 1.0)
+	_clock += dt
 	_simulate(dt)
 	hud.update(model, dt)
+	var to_h := HARBOUR_SEA - sea_pos
+	hud.set_harbour(to_h.length(), SailingModel.bearing_of(to_h), to_h.length() < LANDFALL_RANGE)
 	ambience.set_levels(model, pose, waves.sea)
-	var c := camera.closeness()
-	var far := c < 0.5
-	_dof.dof_blur_far_enabled = far
-	_dof.dof_blur_near_enabled = far
-	_dof.dof_blur_far_distance = camera.dist + 14.0
-	_dof.dof_blur_far_transition = 30.0
-	_dof.dof_blur_near_distance = maxf(camera.dist - 22.0, 1.0)
-	_dof.dof_blur_near_transition = 18.0
-	sun.directional_shadow_max_distance = clampf(camera.dist + 45.0, 50.0, 170.0)
+	WorldLook.update_view(camera, _dof, sun)
 	if _stats.visible:
-		_stats.text = "%d fps  %.2f ms  draw calls %d  primitives %d  objects %d" % [
-			Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0),
-			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
-			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
-			Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)]
+		_stats.text = WorldLook.stats_text()
+
+
+func harbour_distance() -> float:
+	return (HARBOUR_SEA - sea_pos).length()
+
+
+## Close enough: make landfall. Far away: say where the harbour is; a second
+## press within 3 s is a prototype shortcut that sails her straight in.
+func _try_landfall() -> void:
+	if _requested:
+		return
+	if harbour_distance() < LANDFALL_RANGE or _clock - _fast_travel_t < 3.0:
+		_requested = true
+		model.sails_wanted = false
+		hud.message("Making landfall - Saltmere Harbour")
+		landfall_requested.emit()
+	else:
+		_fast_travel_t = _clock
+		hud.message("Saltmere is %d m away, bearing %03d°. Sail closer, or press L again to skip ahead." % [
+			int(harbour_distance()), int(SailingModel.bearing_of(HARBOUR_SEA - sea_pos))])
 
 
 func _simulate(dt: float) -> void:
 	model.step(dt)
 	var travel := model.velocity() * dt
+	sea_pos += travel
 	waves.step(dt, travel, model.wind.from_deg, model.wind.speed_kn)
 	pose.step(model, dt)
 	motion.step(model, waves, dt)
 	yacht.update_pose(model, pose, motion)
 	ocean.update(waves, travel, dt, model)
 	wake.update(model, waves, travel, dt)
+	if _landmark != null:
+		var rel := HARBOUR_SEA - sea_pos
+		_landmark.visible = rel.length() < LANDMARK_SHOW
+		_landmark.position = Vector3(rel.x, 0.0, rel.y)

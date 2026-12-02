@@ -60,7 +60,7 @@ func _measure(label: String, frames: int) -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_usec()
-	var main: Node = load("res://src/main/main.tscn").instantiate()
+	var main: Node = load("res://src/sea/sea_scene.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
 	print("startup (scene build) %.0f ms; yacht build %.0f ms, %d voxel faces" % [

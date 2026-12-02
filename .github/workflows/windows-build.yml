@@ -1,4 +1,4 @@
-# Windows x64 build of Sailing Diorama (explicitly requested for Mission 001).
+# Windows x64 playtest build of Sailing Diorama (requested for Missions 001 and 002).
 # Exports the Godot project with the official 4.7.2 Windows template and
 # uploads a portable folder (GitHub serves it as a ZIP): SailingDiorama.exe
 # with the game data embedded, plus README.txt. No installer.
@@ -31,7 +31,7 @@ jobs:
         run: |
           short=$(echo "${GITHUB_SHA}" | cut -c1-7)
           echo "short=$short" >> "$GITHUB_OUTPUT"
-          echo "artifact=SailingDiorama_Mission001_Windows_x64_${short}" >> "$GITHUB_OUTPUT"
+          echo "artifact=SailingDiorama_Mission002_Windows_x64_${short}" >> "$GITHUB_OUTPUT"
 
       - name: Cache Godot and export templates
         id: cache-godot
@@ -62,6 +62,9 @@ jobs:
 
       - name: Logic checks
         run: ~/godot/godot --headless --path . -s tests/run_tests.gd
+
+      - name: Harbour loop check (sail, landfall, walk, visit, board, cast off)
+        run: ~/godot/godot --headless --path . --fixed-fps 60 -s tests/run_flow.gd
 
       - name: Export Windows x64
         run: |

@@ -1,14 +1,22 @@
 class_name OceanDiorama
 extends Node3D
-## The physical square of sea: wave surface, four cut-away water walls and a
-## voxel wooden plinth with a seabed. Meshes are built once; per frame only
-## shader uniforms change (wave phases, noise offsets, boat speed).
+## A physical block of sea: wave surface, cut-away water walls and (for the
+## open-sea diorama) a voxel wooden plinth with a seabed. Meshes are built
+## once; per frame only shader uniforms change (wave phases, noise offsets,
+## boat speed). The harbour reuses it with a rectangle, three walls (the quay
+## closes the fourth side) and its own plinth.
 ## Draw calls: surface 1, walls 1, plinth 1.
 
 const SIZE := 48.0
 const DEPTH := 4.2
 const SEGMENTS := 160
 const PLINTH_VS := 0.6
+
+## Water rectangle (x, z), depth, which walls to show [north, east, south, west].
+var rect := Rect2(-SIZE * 0.5, -SIZE * 0.5, SIZE, SIZE)
+var depth := DEPTH
+var walls := [true, true, true, true]
+var with_plinth := true
 
 var surface_material: ShaderMaterial
 var wall_material: ShaderMaterial
@@ -44,15 +52,16 @@ func build(voxel_material: Material) -> void:
 
 	surface_material = ShaderMaterial.new()
 	surface_material.shader = load("res://src/ocean/ocean_surface.gdshader")
-	surface_material.set_shader_parameter("half_size", SIZE * 0.5)
+	surface_material.set_shader_parameter("bounds", Vector4(rect.position.x, rect.position.y, rect.end.x, rect.end.y))
 	surface_material.set_shader_parameter("detail_a", detail_tex)
 	surface_material.set_shader_parameter("foam_noise", foam_tex)
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(SIZE, SIZE)
-	plane.subdivide_width = SEGMENTS - 1
-	plane.subdivide_depth = SEGMENTS - 1
+	plane.size = rect.size
+	plane.center_offset = Vector3(rect.get_center().x, 0.0, rect.get_center().y)
+	plane.subdivide_width = int(rect.size.x / SIZE * SEGMENTS) - 1
+	plane.subdivide_depth = int(rect.size.y / SIZE * SEGMENTS) - 1
 	plane.material = surface_material
-	plane.custom_aabb = AABB(Vector3(-SIZE * 0.5, -2.0, -SIZE * 0.5), Vector3(SIZE, 4.0, SIZE))
+	plane.custom_aabb = AABB(Vector3(rect.position.x, -2.0, rect.position.y), Vector3(rect.size.x, 4.0, rect.size.y))
 	var surface := MeshInstance3D.new()
 	surface.name = "Surface"
 	surface.mesh = plane
@@ -61,7 +70,7 @@ func build(voxel_material: Material) -> void:
 
 	wall_material = ShaderMaterial.new()
 	wall_material.shader = load("res://src/ocean/ocean_wall.gdshader")
-	wall_material.set_shader_parameter("depth", DEPTH)
+	wall_material.set_shader_parameter("depth", depth)
 	wall_material.set_shader_parameter("foam_noise", foam_tex)
 	var walls := MeshInstance3D.new()
 	walls.name = "Walls"
@@ -69,10 +78,11 @@ func build(voxel_material: Material) -> void:
 	walls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(walls)
 
-	var plinth := MeshInstance3D.new()
-	plinth.name = "Plinth"
-	plinth.mesh = _plinth_mesh(voxel_material)
-	add_child(plinth)
+	if with_plinth:
+		var plinth := MeshInstance3D.new()
+		plinth.name = "Plinth"
+		plinth.mesh = _plinth_mesh(voxel_material)
+		add_child(plinth)
 
 
 func _wall_mesh() -> ArrayMesh:
@@ -80,26 +90,33 @@ func _wall_mesh() -> ArrayMesh:
 	var norms := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var inds := PackedInt32Array()
-	var h := SIZE * 0.5
+	var x0 := rect.position.x
+	var x1 := rect.end.x
+	var z0 := rect.position.y
+	var z1 := rect.end.y
 	# Each side runs so that its outward normal is on the clockwise-front side.
-	var sides := [
-		[Vector3(-h, 0, h), Vector3(h, 0, h), Vector3(0, 0, 1)],
-		[Vector3(h, 0, h), Vector3(h, 0, -h), Vector3(1, 0, 0)],
-		[Vector3(h, 0, -h), Vector3(-h, 0, -h), Vector3(0, 0, -1)],
-		[Vector3(-h, 0, -h), Vector3(-h, 0, h), Vector3(-1, 0, 0)],
+	var all_sides := [
+		[Vector3(x1, 0, z0), Vector3(x0, 0, z0), Vector3(0, 0, -1)],   # north
+		[Vector3(x1, 0, z1), Vector3(x1, 0, z0), Vector3(1, 0, 0)],    # east
+		[Vector3(x0, 0, z1), Vector3(x1, 0, z1), Vector3(0, 0, 1)],    # south
+		[Vector3(x0, 0, z0), Vector3(x0, 0, z1), Vector3(-1, 0, 0)],   # west
 	]
-	for s in sides:
+	for si in 4:
+		if not walls[si]:
+			continue
+		var s: Array = all_sides[si]
 		var a: Vector3 = s[0]
 		var b: Vector3 = s[1]
 		var n: Vector3 = s[2]
 		var base := verts.size()
-		for i in SEGMENTS + 1:
-			var p := a.lerp(b, float(i) / SEGMENTS)
+		var segs := int(a.distance_to(b) / SIZE * SEGMENTS)
+		for i in segs + 1:
+			var p := a.lerp(b, float(i) / segs)
 			for row in 2:
 				verts.append(p)
 				norms.append(n)
-				uvs.append(Vector2(float(i) / SEGMENTS, float(row)))
-		for i in SEGMENTS:
+				uvs.append(Vector2(float(i) / segs, float(row)))
+		for i in segs:
 			var t0 := base + i * 2
 			var t1 := t0 + 2
 			inds.append_array([t0, t1, t0 + 1, t1, t1 + 1, t0 + 1])
@@ -112,7 +129,7 @@ func _wall_mesh() -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(0, wall_material)
-	mesh.custom_aabb = AABB(Vector3(-h - 1, -DEPTH - 1, -h - 1), Vector3(SIZE + 2, DEPTH + 3, SIZE + 2))
+	mesh.custom_aabb = AABB(Vector3(x0 - 1, -depth - 1, z0 - 1), Vector3(rect.size.x + 2, depth + 3, rect.size.y + 2))
 	return mesh
 
 
