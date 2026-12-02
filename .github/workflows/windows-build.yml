@@ -31,7 +31,7 @@ jobs:
         run: |
           short=$(echo "${GITHUB_SHA}" | cut -c1-7)
           echo "short=$short" >> "$GITHUB_OUTPUT"
-          echo "artifact=SailingDiorama_Mission002_Windows_x64_${short}" >> "$GITHUB_OUTPUT"
+          echo "artifact=SailingDiorama_Mission002_1_Windows_x64_${short}" >> "$GITHUB_OUTPUT"
 
       - name: Cache Godot and export templates
         id: cache-godot

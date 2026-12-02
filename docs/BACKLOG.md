@@ -13,3 +13,6 @@ Record only observations found during approved work. An item here is **not** per
 | 2026-12-02 | The harbour camera can orbit behind the buildings, where they hide the quay. Consider limiting yaw or fading roofs when occluded. | M002, camera |
 | 2026-12-02 | Clicks on a non-interactive building or the fishing boat are refused rather than walking to the nearest front point. | M002, point-and-click |
 | 2026-12-02 | Harbour buildings at 0.125 m voxels push the frame to about 0.7 M primitives (shadows included). Fine for a GPU; consider coarser background houses if needed. | M002, performance |
+| 2026-12-02 | Branch count is now 5 (main, M002 working branch, two backup branches, M002.1 branch), above guideline 5's three. Tags are refused from cloud sessions; `claude/backup-m001-2170c5e` is redundant (2170c5e is in history) and could be deleted with approval. | M002.1, source control |
+| 2026-12-02 | Hybrid mode keeps the 0.1 m voxel superstructure, so the cabin base still steps where it meets the smooth deck. | M002.1, art |
+| 2026-12-02 | Voxel mode's 0.05 m hull costs about 2.7 s to build in GDScript on first use. A native mesher or baked meshes would remove that if voxels are chosen. | M002.1, performance |

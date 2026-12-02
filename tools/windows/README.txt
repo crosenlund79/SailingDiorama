@@ -1,4 +1,4 @@
-SAILING DIORAMA - Missions 001-002: The Little Ocean, Making Landfall
+SAILING DIORAMA - Missions 001-002.1: The Little Ocean, Making Landfall, Art Shootout
 Build {COMMIT}
 
 Run SailingDiorama.exe. No installation needed (no Godot, no Visual Studio).
@@ -25,6 +25,13 @@ IN HARBOUR
   Click the helm (aboard)    cast off and sail back to the little ocean
   WASD / arrow keys          walk directly (to compare with point-and-click)
   Right or middle drag       turn and tilt the view; wheel zooms
+
+ART SHOOTOUT (Mission 002.1) - top-right selector, or keys
+  1 / 2 / 3                  Voxel / Hybrid / Traditional 3D, switched in place
+                             (first switch builds that mode's models: Voxel ~3-4 s)
+  F5 / F6 / F7 / F8          View 1 overview / 2 yacht side / 3 harbour close-up /
+                             4 sailing (changes scene when needed; identical presets
+                             in every mode). Orbiting or zooming releases a preset.
 
 CAMERA
   Mouse drag (any button)    orbit and tilt (in harbour: right/middle only)

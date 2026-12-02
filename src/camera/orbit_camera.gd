@@ -30,6 +30,20 @@ var _pitch_t := 31.0
 var _dist_t := 92.0
 var _dragging := false
 var water_height := Callable()   ## optional: (Vector2) -> float
+## A camera preset's look-at point; released when the player orbits or zooms.
+var pinned_focus: Variant = null
+
+
+## Jump to a preset (same numbers in every art mode: a fair comparison).
+func set_view(yaw_deg: float, pitch_deg: float, distance: float, focus_point: Variant = null) -> void:
+	yaw = yaw_deg
+	pitch = pitch_deg
+	dist = distance
+	_yaw_t = yaw_deg
+	_pitch_t = pitch_deg
+	_dist_t = distance
+	pinned_focus = focus_point
+	_apply()
 
 
 func _ready() -> void:
@@ -60,15 +74,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		if (mb.button_index == MOUSE_BUTTON_LEFT and drag_with_left) or mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
 			_dragging = mb.pressed
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			pinned_focus = null
 			_dist_t = clampf(_dist_t * 0.88, MIN_DIST, MAX_DIST)
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			pinned_focus = null
 			_dist_t = clampf(_dist_t / 0.88, MIN_DIST, MAX_DIST)
 	elif event is InputEventMouseMotion and _dragging:
 		var mm := event as InputEventMouseMotion
+		pinned_focus = null
 		_yaw_t -= mm.relative.x * 0.25
 		_pitch_t = clampf(_pitch_t + mm.relative.y * 0.2, MIN_PITCH, MAX_PITCH)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_C or event.keycode == KEY_HOME:
+			pinned_focus = null
 			reset_view()
 
 
@@ -91,7 +109,9 @@ func _apply() -> void:
 	fov = lerpf(FOV_FAR, FOV_CLOSE, c)
 	# Look at the hull from afar; at the middle of the sail plan when close.
 	var target := Vector3(0.0, lerpf(0.6, 6.5, c), 0.0)
-	if focus.is_valid():
+	if pinned_focus != null:
+		target = pinned_focus
+	elif focus.is_valid():
 		target = focus.call(c)
 	var p := deg_to_rad(pitch)
 	var y := deg_to_rad(yaw)

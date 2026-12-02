@@ -74,12 +74,8 @@ func _ready() -> void:
 	add_child(ocean)
 	ocean.build(_voxel_mat)
 
-	var parts := HarbourBuilder.build(_voxel_mat)
-	for key in ["land", "plinth", "structures", "props"]:
-		var mi := MeshInstance3D.new()
-		mi.name = key.capitalize()
-		mi.mesh = parts[key]
-		add_child(mi)
+	apply_art(ArtStyle.mode)
+	var parts := HarbourBuilder.build_mode(ArtStyle.mode)
 	for k in parts.signs:
 		var sgn: Array = parts.signs[k]
 		var lbl := Label3D.new()
@@ -300,8 +296,52 @@ func _camera_focus(c: float) -> Vector3:
 	return home.lerp(captain.global_position + Vector3(0, 1.0, 0), 0.2 + 0.7 * c)
 
 
+var _art := -1
+var _art_nodes := {}
+
+## Comparison presets (M002.1), identical in every art mode:
+## 1 whole diorama, 2 low along the yacht's starboard side, 3 rooftops.
+const VIEWS := {
+	1: [16.0, 37.0, 66.0, null],
+	2: [90.0, 6.0, 17.0, Vector3(6.0, 1.7, 6.2)],
+	3: [24.0, 27.0, 21.0, Vector3(-10.5, 4.2, -7.5)],
+}
+
+
+func apply_view(n: int) -> void:
+	if VIEWS.has(n):
+		var v: Array = VIEWS[n]
+		camera.set_view(v[0], v[1], v[2], v[3])
+
+
+## Show the harbour in another art mode: each mode's meshes live in their
+## own node (built on first use, then just shown/hidden); yacht and Captain
+## swap their meshes. Layout, camera, water and gameplay are untouched.
+func apply_art(m: int) -> void:
+	if m == _art:
+		return
+	_art = m
+	if not _art_nodes.has(m):
+		var holder := Node3D.new()
+		holder.name = "Art" + str(m)
+		add_child(holder)
+		for mesh in HarbourBuilder.build_mode(m).meshes:
+			var mi := MeshInstance3D.new()
+			mi.mesh = mesh
+			holder.add_child(mi)
+		_art_nodes[m] = holder
+	for k in _art_nodes:
+		(_art_nodes[k] as Node3D).visible = k == m
+	if yacht != null:
+		yacht.apply_mode(m)
+	if captain != null:
+		captain.apply_mode(m)
+
+
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.1)
+	if ArtStyle.mode != _art:
+		apply_art(ArtStyle.mode)
 	_simulate(dt)
 	_direct_walk(dt)
 	ambience.set_levels(model, pose, 0.3)

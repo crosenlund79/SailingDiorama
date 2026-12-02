@@ -11,6 +11,12 @@ visual direction for *Between Horizons* (not a port of it):
   Captain around with point-and-click, visit the harbourmaster, the chandlery
   and the café, then board again and cast off.
 
+* **Mission 002.1, *Art Direction Shootout*:** the same yacht and harbour in
+  three modelling techniques, switchable live: **1 Voxel** (refined),
+  **2 Hybrid** (smooth hull, spars and roofs on voxel buildings and props) and
+  **3 Traditional 3D**. **F5–F8** are identical camera presets for comparing
+  them. See [docs/mission002_1/REPORT.md](docs/mission002_1/REPORT.md).
+
 ![Default view](docs/mission001/01_default_view.jpg)
 ![Saltmere Harbour](docs/mission002/m2_02_harbour_overview.jpg)
 
@@ -34,6 +40,7 @@ visual direction for *Between Horizons* (not a port of it):
 | X | drop / weigh anchor | F11 | fullscreen |
 | [ ] / , . | wind strength / direction | Esc | quit |
 | L | make landfall at Saltmere when close (orange compass dot) | | |
+| 1 / 2 / 3 | art mode: Voxel / Hybrid / Traditional 3D | F5–F8 | comparison views: overview, yacht side, close-up, sailing |
 
 **In harbour:**
 * **Moving:** left-click to walk. WASD walks directly, to compare.
@@ -159,7 +166,8 @@ src/yacht    YachtBuilder, Yacht, BoatMotion, ClothGrid, sail/flag shaders
 src/sea      SeaScene (open-sea diorama loop), SeaLandmark (Saltmere's lighthouse islet)
 src/harbour  HarbourLayout (walk grid), HarbourBuilder (voxels), HarbourScene (point-and-click)
 src/character CaptainBuilder (voxel parts), Captain (path following + animation)
-src/game     Game (root, fades between scenes), WorldLook (sky, sun, DOF, shared voxel material)
+src/game     Game (root, fades between scenes, art/view selector), WorldLook (sky, sun, DOF, shared materials)
+src/art      ArtStyle (current mode), PolyKit (bevelled boxes, cylinders, roofs, lofts), PolyGrid, poly_model.gdshader
 src/camera   OrbitCamera          src/ui  Hud, HarbourHud          src/audio  Ambience
 tests        run_tests.gd (logic), run_flow.gd (the whole harbour loop, headless)
 tools        capture.gd, capture_harbour.gd (screenshots + perf), windows/README.txt

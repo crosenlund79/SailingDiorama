@@ -12,6 +12,9 @@ var voxel_faces := 0
 var build_ms := 0.0
 
 var _hull: MeshInstance3D
+var _boom: MeshInstance3D
+var _rudder_mi: MeshInstance3D
+var mode := -1
 var _boom_pivot: Node3D
 var _jib_pivot: Node3D
 var _jib_axis := Vector3.UP
@@ -35,24 +38,21 @@ func build(voxel_material: Material) -> void:
 	var b := YachtBuilder.new()
 	_hull = MeshInstance3D.new()
 	_hull.name = "Hull"
-	_hull.mesh = b.build_hull(voxel_material)
 	add_child(_hull)
 
 	_boom_pivot = Node3D.new()
 	_boom_pivot.name = "BoomPivot"
 	_boom_pivot.position = YachtBuilder.GOOSENECK
 	add_child(_boom_pivot)
-	var boom := MeshInstance3D.new()
-	boom.mesh = b.build_boom(voxel_material)
-	_boom_pivot.add_child(boom)
+	_boom = MeshInstance3D.new()
+	_boom_pivot.add_child(_boom)
 
 	var rz := YachtBuilder.RUDDER_Z
 	_rudder = Node3D.new()
 	_rudder.position = Vector3(0, YachtBuilder.keel_line(YachtBuilder.t_of(rz)) + 0.05, rz)
 	add_child(_rudder)
-	var rm := MeshInstance3D.new()
-	rm.mesh = b.build_rudder(voxel_material)
-	_rudder.add_child(rm)
+	_rudder_mi = MeshInstance3D.new()
+	_rudder.add_child(_rudder_mi)
 
 	_wheel = Node3D.new()
 	_wheel.position = YachtBuilder.WHEEL_POS + Vector3(0, 0.05, 0.12)
@@ -68,7 +68,7 @@ func build(voxel_material: Material) -> void:
 	xm.mesh = b.build_windex(voxel_material)
 	xm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_windex.add_child(xm)
-	voxel_faces = b.faces
+	apply_mode(ArtStyle.mode)
 
 	# Mainsail, in boom-pivot space.
 	var shader := load("res://src/yacht/sail.gdshader") as Shader
@@ -145,6 +145,18 @@ func build(voxel_material: Material) -> void:
 	_jibsheet2 = _line(tube)
 	_rode = _line(tube)
 	build_ms = (Time.get_ticks_usec() - t0) / 1000.0
+
+
+## Show the hull, spars and rudder in an art mode (meshes cached per mode).
+func apply_mode(m: int) -> void:
+	if m == mode:
+		return
+	mode = m
+	var v := YachtBuilder.variant(m)
+	_hull.mesh = v.hull
+	_boom.mesh = v.boom
+	_rudder_mi.mesh = v.rudder
+	voxel_faces = v.faces
 
 
 func _line(mesh: Mesh) -> MeshInstance3D:

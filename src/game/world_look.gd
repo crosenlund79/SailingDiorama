@@ -16,6 +16,17 @@ static func voxel_material() -> ShaderMaterial:
 	return _voxel_mat
 
 
+static var _poly_mat: ShaderMaterial
+
+
+## The material of conventionally modelled geometry (Hybrid / Traditional).
+static func poly_material() -> ShaderMaterial:
+	if _poly_mat == null:
+		_poly_mat = ShaderMaterial.new()
+		_poly_mat.shader = load("res://src/art/poly_model.gdshader")
+	return _poly_mat
+
+
 static func setup(parent: Node) -> DirectionalLight3D:
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color(0.3, 0.52, 0.8)

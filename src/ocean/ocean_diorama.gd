@@ -79,10 +79,38 @@ func build(voxel_material: Material) -> void:
 	add_child(walls)
 
 	if with_plinth:
-		var plinth := MeshInstance3D.new()
-		plinth.name = "Plinth"
-		plinth.mesh = _plinth_mesh(voxel_material)
-		add_child(plinth)
+		_plinth = MeshInstance3D.new()
+		_plinth.name = "Plinth"
+		add_child(_plinth)
+		apply_mode(ArtStyle.mode)
+
+
+var _plinth: MeshInstance3D
+static var _plinths := {}
+
+
+## Walnut plinth: voxels in Voxel and Hybrid, modelled in Traditional.
+func apply_mode(m: int) -> void:
+	if _plinth == null:
+		return
+	var key := 1 if m == ArtStyle.Mode.TRADITIONAL else 0
+	if not _plinths.has(key):
+		if key == 0:
+			_plinths[key] = _plinth_mesh(WorldLook.voxel_material())
+		else:
+			var k := PolyKit.new()
+			var t := PLINTH_VS
+			var h := SIZE * 0.5
+			var y0 := -DEPTH - 2.0 * t
+			var walnut := Color(0.33, 0.21, 0.13)
+			k.box(Vector3(-h - t, y0, -h - t), Vector3(h + t, y0 + t, h + t), walnut, PolyKit.GLOSS, PolyKit.Pattern.PLANKS, 0.04)
+			k.box(Vector3(-h - t + 0.02, y0 + t, -h - t + 0.02), Vector3(h + t - 0.02, y0 + t + 0.12, h + t - 0.02), Color(0.62, 0.5, 0.3), PolyKit.GLOSS, 0, 0.03)
+			for e in [[Vector3(-h - t, 0, -h - t), Vector3(-h, 0, h + t)], [Vector3(h, 0, -h - t), Vector3(h + t, 0, h + t)],
+					[Vector3(-h, 0, -h - t), Vector3(h, 0, -h)], [Vector3(-h, 0, h), Vector3(h, 0, h + t)]]:
+				k.box(e[0] + Vector3(0, y0 + t, 0), e[1] + Vector3(0, y0 + 3.0 * t, 0), walnut, PolyKit.GLOSS, PolyKit.Pattern.PLANKS, 0.04)
+			k.quad(Vector3(-h, -DEPTH, h), Vector3(h, -DEPTH, h), Vector3(h, -DEPTH, -h), Vector3(-h, -DEPTH, -h), Color(0.36, 0.34, 0.28), PolyKit.MATTE, PolyKit.Pattern.COBBLES, Vector3.UP)
+			_plinths[key] = k.to_mesh(WorldLook.poly_material())
+	_plinth.mesh = _plinths[key]
 
 
 func _wall_mesh() -> ArrayMesh:

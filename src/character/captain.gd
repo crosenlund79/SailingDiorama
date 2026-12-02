@@ -38,27 +38,39 @@ var _hip_l: Node3D
 var _hip_r: Node3D
 var _knee_l: Node3D
 var _knee_r: Node3D
+var _meshes := {}
+var mode := -1
 
 
 func build(mat: Material) -> void:
-	var parts := CaptainBuilder.build(mat)
-	_body = _node(self, Vector3(0, CaptainBuilder.HIP_Y, 0), parts.torso)
-	_head = _node(_body, Vector3(0, CaptainBuilder.NECK_Y - CaptainBuilder.HIP_Y, 0), parts.head)
-	_arm_l = _node(_body, Vector3(-CaptainBuilder.SHOULDER_X, CaptainBuilder.SHOULDER_Y - CaptainBuilder.HIP_Y, 0), parts.arm_l)
-	_arm_r = _node(_body, Vector3(CaptainBuilder.SHOULDER_X, CaptainBuilder.SHOULDER_Y - CaptainBuilder.HIP_Y, 0), parts.arm_r)
-	_hip_l = _node(_body, Vector3(-CaptainBuilder.HIP_X, -0.02, 0), parts.thigh_l)
-	_hip_r = _node(_body, Vector3(CaptainBuilder.HIP_X, -0.02, 0), parts.thigh_r)
-	_knee_l = _node(_hip_l, Vector3(0, -CaptainBuilder.KNEE_DROP, 0), parts.shin_l)
-	_knee_r = _node(_hip_r, Vector3(0, -CaptainBuilder.KNEE_DROP, 0), parts.shin_r)
+	_body = _node(self, Vector3(0, CaptainBuilder.HIP_Y, 0), "torso")
+	_head = _node(_body, Vector3(0, CaptainBuilder.NECK_Y - CaptainBuilder.HIP_Y, 0), "head")
+	_arm_l = _node(_body, Vector3(-CaptainBuilder.SHOULDER_X, CaptainBuilder.SHOULDER_Y - CaptainBuilder.HIP_Y, 0), "arm_l")
+	_arm_r = _node(_body, Vector3(CaptainBuilder.SHOULDER_X, CaptainBuilder.SHOULDER_Y - CaptainBuilder.HIP_Y, 0), "arm_r")
+	_hip_l = _node(_body, Vector3(-CaptainBuilder.HIP_X, -0.02, 0), "thigh_l")
+	_hip_r = _node(_body, Vector3(CaptainBuilder.HIP_X, -0.02, 0), "thigh_r")
+	_knee_l = _node(_hip_l, Vector3(0, -CaptainBuilder.KNEE_DROP, 0), "shin_l")
+	_knee_r = _node(_hip_r, Vector3(0, -CaptainBuilder.KNEE_DROP, 0), "shin_r")
+	apply_mode(ArtStyle.mode)
 
 
-func _node(parent: Node3D, pos: Vector3, mesh: Mesh) -> Node3D:
+## Voxel figure in Voxel and Hybrid modes, modelled figure in Traditional.
+func apply_mode(m: int) -> void:
+	if m == mode:
+		return
+	mode = m
+	var parts := CaptainBuilder.build_poly(WorldLook.poly_material()) if m == ArtStyle.Mode.TRADITIONAL else CaptainBuilder.build(WorldLook.voxel_material())
+	for key in _meshes:
+		(_meshes[key] as MeshInstance3D).mesh = parts[key]
+
+
+func _node(parent: Node3D, pos: Vector3, part: String) -> Node3D:
 	var n := Node3D.new()
 	n.position = pos
 	parent.add_child(n)
 	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
 	n.add_child(mi)
+	_meshes[part] = mi
 	return n
 
 

@@ -104,26 +104,130 @@ static func _hash(x: int, y: int, z: int) -> float:
 	return VoxelMesher.hash3(x, y, z)
 
 
-## Main hull mesh: hull, deck, cabin, cockpit, keel, mast, fittings, rigging.
+## Which cells a voxel pass fills: everything (M002 baseline), only the hull
+## body (hull, deck, toerail, keel; cockpit carved out), or only the
+## superstructure (cabin, coamings, cockpit tub, deck gear).
+enum Part { ALL, BODY, SUPER }
+
+const TUB_X := 1.2          ## cockpit tub (super) / deck hole (smooth body)
+const TUB_Z0 := 0.85
+const TUB_Z1 := 4.3
+const TUB_DEPTH := 0.6
+
+
+static var _variants := {}
+
+
+## The yacht's meshes in one art mode, built on first use and cached:
+## {hull, boom, rudder, faces, build_ms, triangles}.
+##  VOXEL:       hull body re-voxelised at 0.05 m (half the M002 step) +
+##               0.1 m superstructure, voxel spars and rudder.
+##  HYBRID:      smooth lofted hull, deck, keel, rudder and spars + the 0.1 m
+##               voxel superstructure (cabin, cockpit, gear).
+##  TRADITIONAL: everything modelled.
+static func variant(mode: int) -> Dictionary:
+	if _variants.has(mode):
+		return _variants[mode]
+	var t0 := Time.get_ticks_usec()
+	var vmat := WorldLook.voxel_material()
+	var pmat := WorldLook.poly_material()
+	var b := YachtBuilder.new()
+	var out := {}
+	var hull := ArrayMesh.new()
+	var rig := MeshBuffer.new()
+	b._add_rigging(rig)
+	if mode == ArtStyle.Mode.TRADITIONAL:
+		var k := PolyKit.new()
+		YachtSmooth.body(k)
+		YachtSmooth.superstructure(k)
+		YachtSmooth.mast(k)
+		YachtSmooth.from_buffer(k, rig)
+		k.to_mesh(pmat, hull)
+	else:
+		var buf := MeshBuffer.new()
+		if mode == ArtStyle.Mode.VOXEL:
+			var body := hull_grid(VS * 0.5)
+			b._fill(body, Part.BODY)
+			b._add_keel(body)
+			b.faces += VoxelMesher.append(body, buf, Vector3.ZERO, 0.02)
+		var sup := hull_grid(VS)
+		b._fill(sup, Part.SUPER)
+		b._add_deck_gear(sup)
+		b.faces += VoxelMesher.append(sup, buf, Vector3.ZERO, 0.022)
+		if mode == ArtStyle.Mode.VOXEL:
+			b._voxel_mast(buf)
+		buf.verts.append_array(rig.verts)
+		var base := buf.norms.size()
+		buf.norms.append_array(rig.norms)
+		buf.cols.append_array(rig.cols)
+		buf.uvs.append_array(rig.uvs)
+		buf.uv2s.append_array(rig.uv2s)
+		for i in rig.inds:
+			buf.inds.append(base + i)
+		hull = buf.to_mesh(vmat)
+		if mode == ArtStyle.Mode.HYBRID:
+			var k := PolyKit.new()
+			YachtSmooth.body(k)
+			YachtSmooth.mast(k)
+			k.to_mesh(pmat, hull)
+	out["hull"] = hull
+	if mode == ArtStyle.Mode.VOXEL:
+		out["boom"] = b.build_boom(vmat)
+		out["rudder"] = b.build_rudder(vmat, VS * 0.5)
+	else:
+		var kb := PolyKit.new()
+		YachtSmooth.boom(kb)
+		out["boom"] = kb.to_mesh(pmat)
+		var kr := PolyKit.new()
+		YachtSmooth.rudder(kr)
+		out["rudder"] = kr.to_mesh(pmat)
+	out["faces"] = b.faces
+	out["build_ms"] = (Time.get_ticks_usec() - t0) / 1000.0
+	ArtStyle.add_build_ms("yacht_" + str(mode), out.build_ms)
+	_variants[mode] = out
+	return out
+
+
+## M002 baseline: the whole hull at 0.1 m voxels, mast, rigging - one mesh.
 func build_hull(material: Material) -> ArrayMesh:
 	var buf := MeshBuffer.new()
-	var g := VoxelGrid.new(Vector3i(40, 45, 114), VS, Vector3(-2.0, -2.1, -5.8))
+	var g := hull_grid(VS)
+	_fill(g, Part.ALL)
+	_add_keel(g)
+	_add_deck_gear(g)
+	faces += VoxelMesher.append(g, buf, Vector3.ZERO, 0.022)
+	_voxel_mast(buf)
+	_add_rigging(buf)
+	return buf.to_mesh(material)
+
+
+static func hull_grid(vs: float) -> VoxelGrid:
+	var n := Vector3i(int(round(4.0 / vs)), int(round(4.5 / vs)), int(round(11.4 / vs)))
+	return VoxelGrid.new(n, vs, Vector3(-2.0, -2.1, -5.8))
+
+
+## Fill the voxel hull grid `g` (any voxel size) with the chosen part.
+func _fill(g: VoxelGrid, part: int) -> void:
+	var vs := g.vs
 	var size := g.size()
 	for zi in size.z:
-		var z := -5.8 + (zi + 0.5) * VS
+		var z := -5.8 + (zi + 0.5) * vs
 		var t := t_of(z)
 		var cab := cabin_half(z)
+		var in_tub_z := z > TUB_Z0 and z < TUB_Z1
 		for yi in size.y:
-			var y := -2.1 + (yi + 0.5) * VS
+			var y := -2.1 + (yi + 0.5) * vs
 			var hw := hull_half_width(t, y)
 			for xi in size.x:
-				var x := -2.0 + (xi + 0.5) * VS
+				var x := -2.0 + (xi + 0.5) * vs
 				var ax := absf(x)
 				var r := _hash(xi, yi, zi)
 				var m := 0
 				var c := Color()
+				var dk := deck_y(t, x)
+				var in_hull := hw > 0.0 and ax <= hw and z >= stem_z(y) and z <= transom_z(y) and y < dk
 				# --- Hull body up to the deck.
-				if hw > 0.0 and ax <= hw and z >= stem_z(y) and z <= transom_z(y) and y < deck_y(t, x):
+				if in_hull and part != Part.SUPER:
 					m = VoxelMesher.GLOSS
 					if y < 0.0:
 						c = C_ANTIFOUL
@@ -141,42 +245,54 @@ func build_hull(material: Material) -> ArrayMesh:
 								c = C_GLASS
 								m = VoxelMesher.GLASS
 					# Deck surface: teak planks running fore and aft.
-					if y > deck_y(t, x) - VS:
-						c = C_TEAK * (0.86 + 0.18 * _hash(xi, 0, zi / 12))
+					if y > dk - vs:
+						c = C_TEAK * (0.86 + 0.18 * _hash(int(x / 0.1 + 100.0), 0, int((z + 6.0) / 1.2)))
 						c.a = 1.0
 						m = VoxelMesher.MATTE
-					# Cockpit well, benches and the transom step.
-					if z > 1.0 and z < 4.15 and ax < 1.05 and y > deck_y(t, x) - 0.5:
-						if ax < 0.55 or y > deck_y(t, x) - 0.12:
-							m = 0
-						else:
-							c = C_TEAK * (0.9 + 0.14 * _hash(0, yi, zi / 6))
-							c.a = 1.0
+					if part == Part.ALL:
+						# Cockpit well, benches and the transom step.
+						if z > 1.0 and z < 4.15 and ax < 1.05 and y > dk - 0.5:
+							if ax < 0.55 or y > dk - 0.12:
+								m = 0
+							else:
+								c = C_TEAK * (0.9 + 0.14 * _hash(0, int(y / 0.1 + 50.0), int(z / 0.6 + 20.0)))
+								c.a = 1.0
+					elif in_tub_z and ax < TUB_X and y > dk - TUB_DEPTH:
+						m = 0      # the tub comes from the superstructure pass
+				elif in_hull and part == Part.SUPER and in_tub_z and ax < TUB_X and y > dk - TUB_DEPTH:
+					# Cockpit tub: floor, benches, well walls.
+					var wall := ax >= 1.05 or z < 1.0 or z > 4.15
+					if wall or y < dk - 0.5 or (ax >= 0.55 and y < dk - 0.12):
+						m = VoxelMesher.MATTE
+						c = C_TEAK * (0.9 + 0.14 * _hash(0, int(y / 0.1 + 50.0), int(z / 0.6 + 20.0)))
+						if wall and y > dk - 0.12:
+							c = C_CABIN
+							m = VoxelMesher.GLOSS
+						c.a = 1.0
 				# --- Toerail.
-				elif hw > 0.0 and z > stem_z(y) + 0.05 and z < transom_z(y) - 0.05 and ax <= half_beam(t) and ax > half_beam(t) - 0.1 and y >= deck_y(t, x) - 0.02 and y < sheer(t) + 0.12:
+				elif part != Part.SUPER and hw > 0.0 and z > stem_z(y) + 0.05 and z < transom_z(y) - 0.05 and ax <= half_beam(t) and ax > half_beam(t) - 0.1 and y >= dk - 0.02 and y < sheer(t) + 0.12:
 					m = VoxelMesher.GLOSS
 					c = C_VARNISH
 				# --- Cabin trunk.
-				elif cab > 0.0 and ax < cab and y >= sheer(t) and y < sheer(t) + 0.62 - 0.12 * clampf((ax - 0.6) / 0.55, 0.0, 1.0) - 0.15 * clampf((-2.6 - z) / 0.45, 0.0, 1.0):
+				elif part != Part.BODY and cab > 0.0 and ax < cab and y >= sheer(t) and y < sheer(t) + 0.62 - 0.12 * clampf((ax - 0.6) / 0.55, 0.0, 1.0) - 0.15 * clampf((-2.6 - z) / 0.45, 0.0, 1.0):
 					m = VoxelMesher.GLOSS
 					c = C_CABIN
 					var top := sheer(t) + 0.62 - 0.12 * clampf((ax - 0.6) / 0.55, 0.0, 1.0) - 0.15 * clampf((-2.6 - z) / 0.45, 0.0, 1.0)
-					if y > top - VS:
+					if y > top - vs:
 						c = C_NONSKID * (0.96 + 0.05 * r)
 						m = VoxelMesher.MATTE
 					elif y > sheer(t) + 0.2 and y < sheer(t) + 0.4 and ax > cab - 0.12 and z > -2.7 and z < 0.55:
 						c = C_GLASS
 						m = VoxelMesher.GLASS
 				# --- Cockpit coamings.
-				elif z > 0.95 and z < 4.15 and ax >= 1.05 and ax < 1.18 and y >= sheer(t) and y < sheer(t) + 0.26:
+				elif part != Part.BODY and z > 0.95 and z < 4.15 and ax >= 1.05 and ax < 1.18 and y >= sheer(t) and y < sheer(t) + 0.26:
 					m = VoxelMesher.GLOSS
 					c = C_VARNISH if y > sheer(t) + 0.16 else C_CABIN
 				if m != 0:
 					g.set_v(xi, yi, zi, m, c)
-	_add_keel(g)
-	_add_deck_gear(g)
-	faces += VoxelMesher.append(g, buf, Vector3.ZERO, 0.022)
 
+
+func _voxel_mast(buf: MeshBuffer) -> void:
 	# Mast: its own fine voxel column, merged into the same surface.
 	var mast_base := sheer(t_of(MAST_Z)) + 0.6
 	var mh := int((MAST_TOP - mast_base) / SPAR_VS)
@@ -198,17 +314,15 @@ func build_hull(material: Material) -> ArrayMesh:
 	mg.set_v(12, mh + 1, 2, VoxelMesher.GLASS, Color(0.9, 0.9, 0.85))
 	faces += VoxelMesher.append(mg, buf, Vector3.ZERO, 0.02)
 
-	_add_rigging(buf)
-	return buf.to_mesh(material)
-
 
 func _add_keel(g: VoxelGrid) -> void:
 	var size := g.size()
+	var vs := g.vs
 	for zi in size.z:
-		var z := -5.8 + (zi + 0.5) * VS
+		var z := -5.8 + (zi + 0.5) * vs
 		var kb := keel_line(t_of(z))
 		for yi in size.y:
-			var y := -2.1 + (yi + 0.5) * VS
+			var y := -2.1 + (yi + 0.5) * vs
 			if y > kb + 0.05 or y < -1.98:
 				continue
 			# Swept fin: leading edge from z -0.95 (root) to -0.55 (tip).
@@ -221,7 +335,7 @@ func _add_keel(g: VoxelGrid) -> void:
 			var by := (y + 1.78) / 0.2
 			var bulb_r := 0.22 * sqrt(maxf(1.0 - bz * bz, 0.0))
 			for xi in size.x:
-				var x := -2.0 + (xi + 0.5) * VS
+				var x := -2.0 + (xi + 0.5) * vs
 				if fin and absf(x) < 0.1:
 					g.set_v(xi, yi, zi, VoxelMesher.MATTE, C_ANTIFOUL)
 				elif absf(by) <= 1.0 and absf(x) < bulb_r * sqrt(maxf(1.0 - by * by * 0.5, 0.0)) + 0.02 and absf(bz) < 1.0:
@@ -233,7 +347,10 @@ func _top(g: VoxelGrid, xi: int, zi: int) -> int:
 	for yi in range(size.y - 1, -1, -1):
 		if g.get_m(xi, yi, zi) != 0:
 			return yi
-	return -1
+	# Superstructure-only grid: sit on the (smooth or fine) deck instead.
+	var x := -2.0 + (xi + 0.5) * VS
+	var z := -5.8 + (zi + 0.5) * VS
+	return _yi(deck_y(t_of(z), x)) - 1
 
 
 func _xi(x: float) -> int:
@@ -406,14 +523,17 @@ func build_boom(material: Material) -> ArrayMesh:
 
 
 ## Spade rudder (pivot space: origin on the stock at the hull bottom).
-func build_rudder(material: Material) -> ArrayMesh:
+func build_rudder(material: Material, vs: float = VS) -> ArrayMesh:
 	var buf := MeshBuffer.new()
-	var g := VoxelGrid.new(Vector3i(2, 13, 6), VS, Vector3(-VS, -1.3, -0.12))
-	for yi in 13:
-		var f := float(yi) / 12.0
-		var chord := int(lerpf(4.0, 6.0, f))
+	var ny := int(round(1.3 / vs))
+	var nz := int(round(0.6 / vs))
+	var nx := int(round(0.2 / vs))
+	var g := VoxelGrid.new(Vector3i(nx, ny, nz), vs, Vector3(-0.1, -1.3, -0.12))
+	for yi in ny:
+		var f := float(yi) / (ny - 1)
+		var chord := int(round(lerpf(0.4, 0.6, f) / vs))
 		for zi in chord:
-			for xi in 2:
+			for xi in nx:
 				g.set_v(xi, yi, zi, VoxelMesher.MATTE, C_ANTIFOUL)
 	faces += VoxelMesher.append(g, buf, Vector3.ZERO, 0.03)
 	return buf.to_mesh(material)

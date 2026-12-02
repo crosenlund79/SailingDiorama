@@ -56,6 +56,21 @@ func _run() -> void:
 	_check(h.yacht.global_position.distance_to(HarbourLayout.BERTH) < 0.5, "yacht moored at her berth")
 	_check(h.aboard and h.captain.get_parent() == h.yacht, "Captain arrives aboard")
 
+	# Art shootout (M002.1): every mode builds and swaps in place.
+	for m in [ArtStyle.Mode.VOXEL, ArtStyle.Mode.TRADITIONAL, ArtStyle.Mode.HYBRID]:
+		var t1 := Time.get_ticks_msec()
+		await game.set_art_mode(m)
+		await _frames(2)
+		var shown := 0
+		for k in h._art_nodes:
+			if (h._art_nodes[k] as Node3D).visible:
+				shown += 1
+		_check(ArtStyle.mode == m and h._art == m and h.yacht.mode == m and h.captain.mode == m and shown == 1,
+			"art mode %s shown (%d ms)" % [ArtStyle.NAMES[m], Time.get_ticks_msec() - t1])
+	game.show_view(2)
+	await _frames(2)
+	_check(h.camera.pinned_focus != null and absf(h.camera.yaw - 90.0) < 0.1, "view 2 (yacht side) preset applied")
+
 	# Click on the quay near the chandlery: disembark and walk there.
 	var target := Vector3(10.0, HarbourLayout.LAND_Y, -4.6)
 	_check(h.click_ground(target), "click on the quay accepted")
@@ -102,5 +117,12 @@ func _run() -> void:
 	await _frames(30)
 	var sea2 := game.current as SeaScene
 	_check(ok and sea2 != null and sea2.harbour_distance() < 40.0, "cast off: back at sea just outside the harbour")
+	_check(sea2.yacht.mode == ArtStyle.mode, "sea scene opens in the current art mode")
+	await game.set_art_mode(ArtStyle.Mode.TRADITIONAL)
+	await _frames(2)
+	_check(sea2.yacht.mode == ArtStyle.Mode.TRADITIONAL and sea2.captain.mode == ArtStyle.Mode.TRADITIONAL, "sea scene switches art mode in place")
+	game.show_view(4)
+	await _frames(2)
+	_check(game.current == sea2, "view 4 (sailing) stays at sea")
 	print("%d checks, %d failed" % [_count, _fails])
 	quit(1 if _fails > 0 else 0)

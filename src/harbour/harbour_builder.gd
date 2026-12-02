@@ -34,6 +34,12 @@ var faces := 0
 
 
 static func box(g: VoxelGrid, a: Vector3, b: Vector3, c: Color, m: int = VoxelMesher.MATTE) -> void:
+	if g is PolyGrid:
+		if m == 0:
+			return
+		var sz := (b - a).abs()
+		(g as PolyGrid).kit.box(a, b, c, float(m - 1), 0, minf(0.02, sz[sz.min_axis_index()] * 0.25))
+		return
 	var o := g.origin + Vector3.ONE * g.vs
 	var i0 := Vector3i(((a - o) / g.vs).round())
 	var i1 := Vector3i(((b - o) / g.vs).round())
@@ -51,7 +57,93 @@ static func _h(x: int, y: int, z: int) -> float:
 	return VoxelMesher.hash3(x, y, z)
 
 
-## {land, structures, props, plinth, signs} built once per material.
+## The six houses: same footprints (HarbourLayout.BUILDINGS), palette,
+## windows and doors in every art mode.
+const HOUSES := [
+	{"key": "harbourmaster", "wall": Color(0.9, 0.89, 0.84), "trim": Color(0.2, 0.32, 0.5), "roof": Color(0.3, 0.33, 0.38), "door": Color(0.15, 0.27, 0.45),
+		"wall_h": 4.6, "ridge_x": true, "door_x": -6.25, "sign": "HARBOURMASTER", "jitter": 0.02, "windows": [["s", -8.2, 0.9, 0.875, 1.25], ["s", -4.3, 0.9, 0.875, 1.25],
+		["s", -8.2, 2.9, 0.875, 1.125], ["s", -6.25, 2.9, 0.875, 1.125], ["s", -4.3, 2.9, 0.875, 1.125], ["e", -8.3, 0.9, 0.875, 1.25], ["e", -8.3, 2.9, 0.875, 1.125], ["w", -8.3, 2.9, 0.875, 1.125]]},
+	{"key": "chandlery", "wall": Color(0.55, 0.16, 0.12), "trim": Color(0.92, 0.91, 0.87), "roof": Color(0.16, 0.16, 0.17), "door": Color(0.2, 0.26, 0.22),
+		"wall_h": 3.4, "ridge_x": false, "door_x": 8.75, "sign": "CHANDLERY", "pattern": 5, "jitter": 0.03, "windows": [["s", 6.6, 0.9, 1.0, 1.25], ["s", 10.9, 0.9, 1.0, 1.25], ["w", -8.0, 1.0, 1.0, 1.125], ["e", -8.0, 1.0, 1.0, 1.125]]},
+	{"key": "cafe", "wall": Color(0.86, 0.66, 0.36), "trim": Color(0.92, 0.91, 0.87), "roof": Color(0.62, 0.3, 0.2), "door": Color(0.17, 0.33, 0.26),
+		"wall_h": 3.1, "ridge_x": true, "door_x": -12.6, "sign": "CAFÉ LANTERN", "jitter": 0.025, "windows": [["s", -16.2, 0.8, 1.25, 1.375], ["s", -14.4, 0.8, 1.25, 1.375], ["w", -7.9, 0.9, 1.0, 1.125]]},
+	{"key": "boatshed", "wall": Color(0.56, 0.58, 0.58), "trim": Color(0.92, 0.91, 0.87), "roof": Color(0.24, 0.25, 0.27), "door": Color(0.32, 0.27, 0.2),
+		"wall_h": 3.6, "ridge_x": false, "door_x": 17.25, "pattern": 5, "jitter": 0.03, "windows": [["w", -12.0, 1.0, 1.0, 1.125], ["s", 15.3, 1.0, 0.875, 1.0]]},
+	{"key": "cottage_w", "wall": Color(0.78, 0.82, 0.86), "trim": Color(0.92, 0.91, 0.87), "roof": Color(0.55, 0.27, 0.19), "door": Color(0.5, 0.18, 0.15),
+		"wall_h": 2.9, "ridge_x": false, "door_x": -19.25, "jitter": 0.03, "windows": [["e", -13.8, 0.8, 1.0, 1.125]]},
+	{"key": "cottage_n", "wall": Color(0.9, 0.84, 0.7), "trim": Color(0.92, 0.91, 0.87), "roof": Color(0.3, 0.33, 0.38), "door": Color(0.2, 0.3, 0.42),
+		"wall_h": 2.8, "ridge_x": true, "door_x": 1.0, "jitter": 0.03, "windows": [["s", -0.8, 0.8, 0.875, 1.125], ["s", 2.8, 0.8, 0.875, 1.125]]},
+]
+
+enum Roof { VOXEL_STEPS, VOXEL_TILES, POLY }
+
+var mode := 0
+var poly: PolyKit = null      ## Traditional: props are routed here instead of voxels
+
+static var _modes := {}
+
+
+## Saltmere in one art mode, built on first use and cached:
+## {meshes: Array[ArrayMesh], signs, faces, build_ms}.
+##  VOXEL:       M002 voxels with roofs re-built as tile slabs laid on the
+##               roof pitch (a rotated voxel grid: no staircase).
+##  HYBRID:      voxel walls, land, pontoon and props; polygon roofs; smooth
+##               fishing-boat hull.
+##  TRADITIONAL: everything modelled as polygons.
+static func build_mode(m: int) -> Dictionary:
+	if _modes.has(m):
+		return _modes[m]
+	var t0 := Time.get_ticks_usec()
+	var vmat := WorldLook.voxel_material()
+	var pmat := WorldLook.poly_material()
+	var b := HarbourBuilder.new()
+	b.mode = m
+	var meshes: Array[ArrayMesh] = []
+	var pk := PolyKit.new()
+	if m == ArtStyle.Mode.TRADITIONAL:
+		b.poly = pk
+		HarbourPoly.land(pk)
+		HarbourPoly.plinth(pk)
+		HarbourPoly.pontoon(pk)
+		for spec in HOUSES:
+			HarbourPoly.house(pk, spec)
+		HarbourPoly.awning(pk)
+		pk.cylinder(Vector3(-5.5, L.LAND_Y, -12.0), 8.5, 0.06, 0.04, C_WHITE, PolyKit.GLOSS, 10)
+		b._gangway_poly(pk)
+		b._props(null)
+		b._fishing_boat(null)
+	else:
+		meshes.append(b._land(vmat))
+		meshes.append(b._plinth(vmat))
+		var sbuf := MeshBuffer.new()
+		b._pontoons(sbuf)
+		b._buildings(sbuf, Roof.VOXEL_TILES if m == ArtStyle.Mode.VOXEL else Roof.POLY, pk)
+		meshes.append(sbuf.to_mesh(vmat))
+		var pbuf := MeshBuffer.new()
+		b._props(pbuf)
+		b._fishing_boat(pbuf, pk if m == ArtStyle.Mode.HYBRID else null)
+		meshes.append(pbuf.to_mesh(vmat))
+	if not pk.is_empty():
+		meshes.append(pk.to_mesh(pmat))
+	var out := {"meshes": meshes, "signs": _signs(), "faces": b.faces,
+		"build_ms": (Time.get_ticks_usec() - t0) / 1000.0}
+	ArtStyle.add_build_ms("harbour_" + str(m), out.build_ms)
+	_modes[m] = out
+	return out
+
+
+## Sign label anchors (identical in every mode): key -> [position, text].
+static func _signs() -> Dictionary:
+	var out := {}
+	for spec in HOUSES:
+		if spec.get("sign", "") != "":
+			var bb: Array = L.BUILDINGS[spec.key]
+			out[spec.key] = [Vector3(spec.door_x, L.LAND_Y + 2.125 + 0.5, bb[3] + BV + 0.01), spec.sign]
+	out["notices"] = [Vector3(0.6, L.LAND_Y + 1.94, -3.9), "NOTICES"]
+	return out
+
+
+## {land, structures, props, plinth, signs}: the M002 baseline (voxel steps).
 static func build(mat: Material) -> Dictionary:
 	if _cache.has(mat):
 		return _cache[mat]
@@ -231,12 +323,25 @@ func _pontoons(buf: MeshBuffer) -> void:
 		buf.add_tube(a + off + Vector3(0, 0.75, 0), b + off + Vector3(0, 0.6, 0), 0.012, Color(0.86, 0.84, 0.78), 0.0, 4)
 
 
+func _gangway_poly(k: PolyKit) -> void:
+	var a := L.GANGWAY_SHORE + Vector3(0.1, 0.0, 0.0)
+	var b := L.BERTH + L.GANGWAY_BOAT_LOCAL
+	var d := b - a
+	var basis := Basis.looking_at(d.normalized(), Vector3.UP)
+	k.box(Vector3(-0.3, -0.05, -d.length() * 0.5 - 0.1), Vector3(0.3, 0.01, d.length() * 0.5 + 0.1), C_DECK, PolyKit.MATTE, PolyKit.Pattern.PLANKS, 0.01, basis, (a + b) * 0.5)
+	for sx in [-0.3, 0.3]:
+		var off := basis * Vector3(sx, 0, 0)
+		k.tube(a + off, a + off + Vector3(0, 0.75, 0), 0.02, C_IRON)
+		k.tube(b + off, b + off + Vector3(0, 0.6, 0), 0.02, C_IRON)
+		k.tube(a + off + Vector3(0, 0.75, 0), b + off + Vector3(0, 0.6, 0), 0.012, Color(0.86, 0.84, 0.78), PolyKit.MATTE, 5)
+
+
 # ----------------------------------------------------------- buildings ----
 
 ## A house: walls with stone plinth and quoins, pitched roof (ridge along x
 ## or z), windows with frames and sills, an inset door and a sign board.
 func _house(buf: MeshBuffer, key: String, wall_c: Color, trim_c: Color, roof_c: Color, door_c: Color,
-		wall_h: float, ridge_x: bool, door_x: float, windows: Array, sign_text: String = "") -> VoxelGrid:
+		wall_h: float, ridge_x: bool, door_x: float, windows: Array, sign_text: String = "", roof_mode: int = Roof.VOXEL_STEPS) -> VoxelGrid:
 	var bb: Array = L.BUILDINGS[key]
 	var x0: float = bb[0]
 	var z0: float = bb[1]
@@ -274,6 +379,12 @@ func _house(buf: MeshBuffer, key: String, wall_c: Color, trim_c: Color, roof_c: 
 						c = trim_c
 					if y > wall_h - 0.2:
 						c = trim_c        # eaves band
+				elif roof_mode != Roof.VOXEL_STEPS:
+					# Roof built separately: fill the gable ends up to the
+					# roof plane (rounding up, so the slab covers the steps).
+					if inside and y >= wall_h - BV and (y - BV * 0.5) - wall_h < rh:
+						m = VoxelMesher.MATTE
+						c = wall_c * (0.95 + 0.05 * _h(xi, yi, zi))
 				elif in_roof and y >= wall_h - BV and y - wall_h < rh:
 					var depth_in := rh - (y - wall_h)
 					var gable_inside := inside and depth_in > 0.26
@@ -349,21 +460,15 @@ func _window(g: VoxelGrid, x0: float, z0: float, x1: float, z1: float, side: Str
 	inset = inset
 
 
-func _buildings(buf: MeshBuffer) -> void:
-	# Harbourmaster: whitewashed, two storeys, blue trim, slate roof.
-	var g := _house(buf, "harbourmaster", Color(0.9, 0.89, 0.84), Color(0.2, 0.32, 0.5), Color(0.3, 0.33, 0.38), Color(0.15, 0.27, 0.45),
-		4.6, true, -6.25, [["s", -8.2, 0.9, 0.875, 1.25], ["s", -4.3, 0.9, 0.875, 1.25], ["s", -8.2, 2.9, 0.875, 1.125],
-		["s", -6.25, 2.9, 0.875, 1.125], ["s", -4.3, 2.9, 0.875, 1.125], ["e", -8.3, 0.9, 0.875, 1.25], ["e", -8.3, 2.9, 0.875, 1.125],
-		["w", -8.3, 2.9, 0.875, 1.125]], "HARBOURMASTER")
-	faces += VoxelMesher.append(g, buf, Vector3.ZERO, 0.02)
-	# Chandlery: red timber store, big doors, black tarred roof.
-	g = _house(buf, "chandlery", Color(0.55, 0.16, 0.12), C_WHITE, Color(0.16, 0.16, 0.17), Color(0.2, 0.26, 0.22),
-		3.4, false, 8.75, [["s", 6.6, 0.9, 1.0, 1.25], ["s", 10.9, 0.9, 1.0, 1.25], ["w", -8.0, 1.0, 1.0, 1.125], ["e", -8.0, 1.0, 1.0, 1.125]], "CHANDLERY")
-	faces += VoxelMesher.append(g, buf, Vector3.ZERO, 0.03)
-	# Cafe: ochre plaster, terracotta roof, striped awning over the terrace.
-	g = _house(buf, "cafe", Color(0.86, 0.66, 0.36), C_WHITE, Color(0.62, 0.3, 0.2), Color(0.17, 0.33, 0.26),
-		3.1, true, -12.6, [["s", -16.2, 0.8, 1.25, 1.375], ["s", -14.4, 0.8, 1.25, 1.375], ["w", -7.9, 0.9, 1.0, 1.125]], "CAFÉ LANTERN")
-	faces += VoxelMesher.append(g, buf, Vector3.ZERO, 0.025)
+func _buildings(buf: MeshBuffer, roof_mode: int = Roof.VOXEL_STEPS, pk: PolyKit = null) -> void:
+	for spec in HOUSES:
+		var g := _house(buf, spec.key, spec.wall, spec.trim, spec.roof, spec.door, spec.wall_h, spec.ridge_x, spec.door_x, spec.windows, spec.get("sign", ""), roof_mode)
+		faces += VoxelMesher.append(g, buf, Vector3.ZERO, spec.jitter)
+		if roof_mode == Roof.VOXEL_TILES:
+			_tile_roof(buf, spec)
+		elif roof_mode == Roof.POLY and pk != null:
+			HarbourPoly.roof(pk, spec)
+	# Cafe awning: striped canvas over the terrace.
 	var aw := grid(Vector3(-17.5, L.LAND_Y + 2.0, -5.6), Vector3(-13.25, L.LAND_Y + 3.0, -3.6), BV)
 	var s := aw.size()
 	for zi in s.z:
@@ -375,23 +480,74 @@ func _buildings(buf: MeshBuffer) -> void:
 	faces += VoxelMesher.append(aw, buf, Vector3.ZERO, 0.02)
 	for px in [-17.35, -13.4]:
 		buf.add_tube(Vector3(px, L.LAND_Y, -3.75), Vector3(px, L.LAND_Y + 2.25, -3.75), 0.03, C_IRON)
-	# Boat shed: grey weatherboard, big sliding door.
-	g = _house(buf, "boatshed", Color(0.56, 0.58, 0.58), C_WHITE, Color(0.24, 0.25, 0.27), Color(0.32, 0.27, 0.2),
-		3.6, false, 17.25, [["w", -12.0, 1.0, 1.0, 1.125], ["s", 15.3, 1.0, 0.875, 1.0]])
-	faces += VoxelMesher.append(g, buf, Vector3.ZERO, 0.03)
-	g = _house(buf, "cottage_w", Color(0.78, 0.82, 0.86), C_WHITE, Color(0.55, 0.27, 0.19), Color(0.5, 0.18, 0.15),
-		2.9, false, -19.25, [["e", -13.8, 0.8, 1.0, 1.125]])
-	faces += VoxelMesher.append(g, buf, Vector3.ZERO, 0.03)
-	g = _house(buf, "cottage_n", Color(0.9, 0.84, 0.7), C_WHITE, Color(0.3, 0.33, 0.38), Color(0.2, 0.3, 0.42),
-		2.8, true, 1.0, [["s", -0.8, 0.8, 0.875, 1.125], ["s", 2.8, 0.8, 0.875, 1.125]])
-	faces += VoxelMesher.append(g, buf, Vector3.ZERO, 0.03)
 	# Flagpole by the harbourmaster.
 	buf.add_tube(Vector3(-5.5, L.LAND_Y, -12.0), Vector3(-5.5, L.LAND_Y + 8.5, -12.0), 0.05, C_WHITE, 1.0, 6)
+
+
+## Refined voxel roof: each slope is a slab of tile voxels in a grid rotated
+## onto the roof pitch, so the roof is a straight plane of tiles (courses
+## and per-tile shading remain) instead of a staircase.
+func _tile_roof(buf: MeshBuffer, spec: Dictionary) -> void:
+	var bb: Array = L.BUILDINGS[spec.key]
+	var x0: float = bb[0]
+	var z0: float = bb[1]
+	var x1: float = bb[2]
+	var z1: float = bb[3]
+	var total: float = bb[4]
+	var wall_h: float = spec.wall_h
+	var ridge_x: bool = spec.ridge_x
+	var ov := 0.25
+	var half := ((z1 - z0) if ridge_x else (x1 - x0)) * 0.5 + ov
+	var roof_h := total - wall_h
+	var top := L.LAND_Y + wall_h + roof_h + 0.13
+	var slope_len := sqrt(half * half + roof_h * roof_h)
+	var u_len := ((x1 - x0) if ridge_x else (z1 - z0)) + 2.0 * ov
+	var along := Vector3(1, 0, 0) if ridge_x else Vector3(0, 0, 1)
+	var u0 := (x0 if ridge_x else z0) - ov
+	var mid := ((z0 + z1) if ridge_x else (x0 + x1)) * 0.5
+	var nu := int(round(u_len / BV))
+	var nv := int(ceil(slope_len / BV))
+	var col: Color = spec.roof
+	for side in [-1.0, 1.0]:
+		var out := Vector3(0, 0, side) if ridge_x else Vector3(side, 0, 0)
+		var down := (out * half + Vector3(0, -roof_h, 0)).normalized()
+		var nrm := (Vector3(0, half, 0) + out * roof_h).normalized()
+		var g := VoxelGrid.new(Vector3i(nu, 2, nv), BV, Vector3.ZERO)
+		for vi in nv:
+			for ui in nu:
+				var c := col * (0.86 + 0.1 * float((vi / 2) % 2) + 0.06 * VoxelMesher.hash3(ui / 2, vi, 3))
+				c.a = 1.0
+				g.set_v(ui, 0, vi, VoxelMesher.MATTE, col * 0.7)
+				g.set_v(ui, 1, vi, VoxelMesher.GLOSS, c)
+		var tmp := MeshBuffer.new()
+		faces += VoxelMesher.append(g, tmp, Vector3.ZERO, 0.03)
+		# Grid axes -> world: x along the ridge, y out of the slope, z down it.
+		var origin := Vector3(u0, top, mid) if ridge_x else Vector3(mid, top, u0)
+		origin += -nrm * 0.25 + Vector3(0, 0.0, 0.0)
+		var basis := Basis(along, nrm, down)
+		var base := buf.verts.size()
+		for i in tmp.verts.size():
+			buf.verts.append(origin + basis * tmp.verts[i])
+			buf.norms.append((basis * tmp.norms[i]).normalized())
+		buf.cols.append_array(tmp.cols)
+		buf.uvs.append_array(tmp.uvs)
+		buf.uv2s.append_array(tmp.uv2s)
+		for i in tmp.inds:
+			buf.inds.append(base + i)
+	# Ridge capping row.
+	var cap_a := (Vector3(u0, top - 0.05, mid - BV) if ridge_x else Vector3(mid - BV, top - 0.05, u0))
+	var cap_b := (Vector3(u0 + u_len, top + BV, mid + BV) if ridge_x else Vector3(mid + BV, top + BV, u0 + u_len))
+	var cg := grid(cap_a, cap_b + (Vector3(0, 0.05, 0)), BV)
+	box(cg, cap_a, cap_b + Vector3(0, 0.05, 0), col * 0.8, VoxelMesher.GLOSS)
+	faces += VoxelMesher.append(cg, buf, Vector3.ZERO, 0.02)
 
 
 # --------------------------------------------------------------- props ----
 
 func _small(buf: MeshBuffer, a: Vector3, b: Vector3, vs: float, fill: Callable) -> void:
+	if poly != null:
+		fill.call(PolyGrid.new(poly))
+		return
 	var g := grid(a, b, vs)
 	fill.call(g)
 	faces += VoxelMesher.append(g, buf, Vector3.ZERO, 0.04)
@@ -400,13 +556,30 @@ func _small(buf: MeshBuffer, a: Vector3, b: Vector3, vs: float, fill: Callable) 
 func _props(buf: MeshBuffer) -> void:
 	var v := 0.0625
 	var y := L.LAND_Y
-	for p in L.PROPS.slice(0, 7):   # bollards
+	if poly != null:
+		# Traditional: round things are turned, not boxed.
+		for p in L.PROPS.slice(0, 7):
+			HarbourPoly.bollard(poly, Vector3(p[0], y, p[1]))
+		for p in [L.PROPS[7], L.PROPS[8]]:
+			HarbourPoly.lamp(poly, Vector3(p[0], y, p[1]))
+		HarbourPoly.barrel(poly, Vector3(13.2 - 0.31, y, -4.1 - 0.11), Color(0.18, 0.32, 0.55))
+		HarbourPoly.barrel(poly, Vector3(13.2 + 0.29, y, -4.1 - 0.16), Color(0.55, 0.28, 0.14))
+		HarbourPoly.barrel(poly, Vector3(13.2 - 0.01, y, -4.1 + 0.39), Color(0.55, 0.28, 0.14))
+		HarbourPoly.life_ring(poly, Vector3(-9.5, y, -4.6))
+		for t in [Vector3(-15.4, y, -4.3), Vector3(-12.9, y, -4.3)]:
+			HarbourPoly.cafe_table(poly, t)
+		var dgp := Vector3(15.5, y, -5.0)
+		for tx in [-0.9, 0.9]:
+			poly.box(dgp + Vector3(tx - 0.06, 0, -0.5), dgp + Vector3(tx + 0.06, 0.5, -0.38), C_PILE, PolyKit.MATTE, 0, 0.01)
+			poly.box(dgp + Vector3(tx - 0.06, 0, 0.38), dgp + Vector3(tx + 0.06, 0.5, 0.5), C_PILE, PolyKit.MATTE, 0, 0.01)
+		HarbourPoly.small_hull(poly, dgp + Vector3(0, 0.8, 0), 2.75, 1.2, 0.33, 0.1, true, Color(0.2, 0.36, 0.5), C_WHITE, true)
+	for p in (L.PROPS.slice(0, 7) if poly == null else []):   # bollards
 		var c := Vector3(p[0], y, p[1])
 		_small(buf, c - Vector3(0.25, 0, 0.25), c + Vector3(0.25, 0.6, 0.25), v, func(g: VoxelGrid) -> void:
 			box(g, c + Vector3(-0.125, 0, -0.125), c + Vector3(0.125, 0.4375, 0.125), C_IRON, VoxelMesher.METAL)
 			box(g, c + Vector3(-0.1875, 0.4375, -0.1875), c + Vector3(0.1875, 0.5625, 0.1875), C_IRON, VoxelMesher.METAL)
 			box(g, c + Vector3(-0.1875, 0, -0.1875), c + Vector3(0.1875, 0.0625, 0.1875), C_IRON, VoxelMesher.METAL))
-	for p in [L.PROPS[7], L.PROPS[8]]:  # lamp posts with a warm lantern
+	for p in ([L.PROPS[7], L.PROPS[8]] if poly == null else []):  # lamp posts with a warm lantern
 		var c := Vector3(p[0], y, p[1])
 		_small(buf, c - Vector3(0.25, 0, 0.25), c + Vector3(0.25, 3.5, 0.25), v, func(g: VoxelGrid) -> void:
 			box(g, c + Vector3(-0.125, 0, -0.125), c + Vector3(0.125, 0.25, 0.125), Color(0.12, 0.2, 0.16), VoxelMesher.GLOSS)
@@ -423,7 +596,7 @@ func _props(buf: MeshBuffer) -> void:
 			box(g, o, o + Vector3(sz, sz, sz), Color(0.62, 0.48, 0.3) * (0.9 + 0.15 * _h(int(o.x * 10), 0, int(o.z * 10))))
 			box(g, o + Vector3(-0.01, sz * 0.4, -0.01), o + Vector3(sz + 0.01, sz * 0.5, sz + 0.01), Color(0.42, 0.3, 0.18)))
 	var br := Vector3(13.2, y, -4.1)
-	_small(buf, br - Vector3(0.7, 0, 0.6), br + Vector3(0.7, 1.0, 0.6), v, func(g: VoxelGrid) -> void:
+	if poly == null: _small(buf, br - Vector3(0.7, 0, 0.6), br + Vector3(0.7, 1.0, 0.6), v, func(g: VoxelGrid) -> void:
 		for k in [Vector3(-0.5, 0, -0.3), Vector3(0.1, 0, -0.35), Vector3(-0.2, 0, 0.2)]:
 			var o: Vector3 = br + k
 			var col := Color(0.18, 0.32, 0.55) if k.x < 0.0 else Color(0.55, 0.28, 0.14)
@@ -451,7 +624,7 @@ func _props(buf: MeshBuffer) -> void:
 		box(g, lp + Vector3(-0.6, 0, 0.25), lp + Vector3(-0.35, 0.25, 0.5), Color(0.95, 0.45, 0.12), VoxelMesher.GLOSS))
 	# Dinghy upside down on trestles by the boat shed.
 	var dg := Vector3(15.5, y, -5.0)
-	_small(buf, dg - Vector3(1.6, 0, 0.8), dg + Vector3(1.6, 1.2, 0.8), v, func(g: VoxelGrid) -> void:
+	if poly == null: _small(buf, dg - Vector3(1.6, 0, 0.8), dg + Vector3(1.6, 1.2, 0.8), v, func(g: VoxelGrid) -> void:
 		for tx in [-0.9, 0.9]:
 			box(g, dg + Vector3(tx - 0.0625, 0, -0.5), dg + Vector3(tx + 0.0625, 0.5, -0.375), C_PILE)
 			box(g, dg + Vector3(tx - 0.0625, 0, 0.375), dg + Vector3(tx + 0.0625, 0.5, 0.5), C_PILE)
@@ -464,14 +637,14 @@ func _props(buf: MeshBuffer) -> void:
 			box(g, Vector3(x, dg.y + 0.5, dg.z - hw - 0.0625), Vector3(x + 0.0625, dg.y + 0.5625, dg.z + hw + 0.0625), C_WHITE))
 	# Life ring on a post.
 	var lr := Vector3(-9.5, y, -4.6)
-	_small(buf, lr - Vector3(0.5, 0, 0.25), lr + Vector3(0.5, 1.8, 0.25), v, func(g: VoxelGrid) -> void:
+	if poly == null: _small(buf, lr - Vector3(0.5, 0, 0.25), lr + Vector3(0.5, 1.8, 0.25), v, func(g: VoxelGrid) -> void:
 		box(g, lr + Vector3(-0.0625, 0, -0.0625), lr + Vector3(0.0625, 1.75, 0.0625), C_PILE)
 		for i in 16:
 			var a := TAU * i / 16.0
 			var p := lr + Vector3(cos(a) * 0.3, 1.2 + sin(a) * 0.3, 0.07)
 			box(g, p - Vector3(0.06, 0.06, 0.0), p + Vector3(0.07, 0.07, 0.07), Color(0.95, 0.42, 0.12) if (i / 2) % 2 == 0 else C_WHITE, VoxelMesher.GLOSS))
 	# Cafe tables and chairs, flower boxes.
-	for t in [Vector3(-15.4, y, -4.3), Vector3(-12.9, y, -4.3)]:
+	for t in ([Vector3(-15.4, y, -4.3), Vector3(-12.9, y, -4.3)] if poly == null else []):
 		var tc: Vector3 = t
 		_small(buf, tc - Vector3(0.5, 0, 0.5), tc + Vector3(0.5, 0.875, 1.25), v, func(g: VoxelGrid) -> void:
 			box(g, tc + Vector3(-0.0625, 0, -0.0625), tc + Vector3(0.0625, 0.75, 0.0625), C_IRON)
@@ -502,13 +675,18 @@ func _props(buf: MeshBuffer) -> void:
 			box(g, q + Vector3(-0.03125, 0, -0.03125), q + Vector3(0.03125, 0.0625, 0.0), Color(0.9, 0.6, 0.3)))
 
 
-func _fishing_boat(buf: MeshBuffer) -> void:
+func _fishing_boat(buf: MeshBuffer, pk: PolyKit = null) -> void:
 	# A small red-and-black fishing boat moored along the quay (bow east).
+	# Voxel: voxel hull; Hybrid: smooth hull (pk), voxel wheelhouse;
+	# Traditional: smooth hull and modelled wheelhouse.
 	var c := L.FISHING_BOAT
-	var g := grid(c + Vector3(-3.8, -0.75, -1.5), c + Vector3(3.8, 3.6, 1.5), 0.1)
+	var smooth := poly if poly != null else pk
+	if smooth != null:
+		HarbourPoly.small_hull(smooth, c, 7.2, 2.5, 1.0, 0.0, true, Color(0.62, 0.14, 0.12), Color(0.12, 0.12, 0.13))
+	var g: VoxelGrid = PolyGrid.new(poly) if poly != null else grid(c + Vector3(-3.8, -0.75, -1.5), c + Vector3(3.8, 3.6, 1.5), 0.1)
 	var s := g.size()
 	var o := g.origin + Vector3.ONE * 0.1
-	for xi in s.x:
+	for xi in (s.x if smooth == null else 0):
 		var x := o.x + (xi + 0.5) * 0.1 - c.x
 		var t := (x + 3.6) / 7.2
 		if t < 0.0 or t > 1.0:
@@ -540,6 +718,10 @@ func _fishing_boat(buf: MeshBuffer) -> void:
 	box(g, c + Vector3(1.8, 0.9, -0.05), c + Vector3(1.9, 3.5, 0.05), C_WHITE, VoxelMesher.GLOSS)
 	box(g, c + Vector3(-2.4, 0.9, -0.5), c + Vector3(-1.5, 1.6, 0.5), Color(0.3, 0.42, 0.3))
 	box(g, c + Vector3(-2.6, 1.6, -0.2), c + Vector3(-1.3, 1.7, 0.2), Color(0.95, 0.45, 0.12))
+	if poly != null:
+		poly.tube(c + Vector3(3.2, 1.0, -0.6), Vector3(-1.0, L.LAND_Y + 0.4, -3.55), 0.02, Color(0.85, 0.82, 0.72), PolyKit.MATTE, 5)
+		poly.tube(c + Vector3(-3.4, 0.9, -0.5), Vector3(-13.0, L.LAND_Y + 0.4, -3.55), 0.02, Color(0.85, 0.82, 0.72), PolyKit.MATTE, 5)
+		return
 	faces += VoxelMesher.append(g, buf, Vector3.ZERO, 0.03)
 	# Mooring lines to the bollards.
 	buf.add_tube(c + Vector3(3.2, 1.0, -0.6), Vector3(-1.0, L.LAND_Y + 0.4, -3.55), 0.02, Color(0.85, 0.82, 0.72), 0.0, 4)

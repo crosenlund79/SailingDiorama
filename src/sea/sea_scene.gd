@@ -63,12 +63,9 @@ func _ready() -> void:
 	yacht.add_child(captain)
 	captain.build(voxel_mat)
 	captain.position = Vector3(0.0, 0.62, 4.0)
-	var lm_mat := ShaderMaterial.new()
-	lm_mat.shader = voxel_mat.shader
-	lm_mat.set_shader_parameter("clip_half", OceanDiorama.SIZE * 0.5)
 	_landmark = MeshInstance3D.new()
 	_landmark.name = "Landmark"
-	_landmark.mesh = SeaLandmark.mesh(lm_mat)
+	_landmark.mesh = SeaLandmark.for_mode(ArtStyle.mode)
 	_landmark.extra_cull_margin = 40.0
 	add_child(_landmark)
 
@@ -180,6 +177,8 @@ func _process(delta: float) -> void:
 	if trim != 0.0:
 		model.sheet = clampf(model.sheet + trim * SailingModel.SHEET_RATE * dt, 0.0, 1.0)
 	_clock += dt
+	if ArtStyle.mode != _art:
+		apply_art(ArtStyle.mode)
 	_simulate(dt)
 	hud.update(model, dt)
 	var to_h := HARBOUR_SEA - sea_pos
@@ -188,6 +187,26 @@ func _process(delta: float) -> void:
 	WorldLook.update_view(camera, _dof, sun)
 	if _stats.visible:
 		_stats.text = WorldLook.stats_text()
+
+
+var _art := ArtStyle.mode
+
+
+## Show the sea diorama in another art mode (yacht, Captain, landmark,
+## plinth); the water, light, camera and gameplay stay as they are.
+func apply_art(m: int) -> void:
+	_art = m
+	yacht.apply_mode(m)
+	captain.apply_mode(m)
+	ocean.apply_mode(m)
+	_landmark.mesh = SeaLandmark.for_mode(m)
+
+
+## Comparison preset 4 (M002.1): the yacht underway from her starboard bow
+## quarter, at the same angle relative to the boat whatever her heading.
+func apply_view(n: int) -> void:
+	if n == 4:
+		camera.set_view(fposmod(120.0 - model.heading, 360.0), 9.0, 20.0, null)
 
 
 func harbour_distance() -> float:

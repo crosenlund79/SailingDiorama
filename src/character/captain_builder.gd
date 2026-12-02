@@ -103,3 +103,79 @@ static func build(mat: Material) -> Dictionary:
 		parts["shin_" + side] = _mesh(g, mat)
 	_cache[mat] = parts
 	return parts
+
+
+static var _poly_parts := {}
+
+
+## Traditional mode: the same figure, same joints and palette, modelled with
+## rounded, tapered forms instead of voxels.
+static func build_poly(mat: Material) -> Dictionary:
+	if not _poly_parts.is_empty():
+		return _poly_parts
+	var parts := {}
+	var k := PolyKit.new()
+	# Torso (pivot at the hips): tapered jacket, collar, lapels, buttons.
+	_ring_loft(k, [[-0.12, 0.17, 0.11], [0.05, 0.18, 0.11], [0.3, 0.2, 0.12], [0.45, 0.215, 0.12], [0.53, 0.19, 0.11], [0.58, 0.08, 0.07]], C_JACKET)
+	k.box(Vector3(-0.07, 0.44, -0.13), Vector3(0.07, 0.56, -0.08), C_WHITE, PolyKit.MATTE, 0, 0.02)
+	for yy in [0.07, 0.19, 0.31]:
+		for sx in [-0.075, 0.075]:
+			k.cylinder(Vector3(sx, yy, -0.115), 0.015, 0.022, 0.022, C_BRASS, PolyKit.METAL, 8, true, Basis(Vector3(1, 0, 0), -PI * 0.5))
+	parts["torso"] = k.to_mesh(mat)
+	# Head (pivot at the neck): neck, head, beard, eyes, nose, peaked cap.
+	k = PolyKit.new()
+	k.cylinder(Vector3(0, -0.05, 0), 0.12, 0.05, 0.05, C_SKIN, PolyKit.MATTE, 10)
+	_ring_loft(k, [[0.05, 0.06, 0.07], [0.1, 0.095, 0.1], [0.2, 0.1, 0.105], [0.27, 0.095, 0.1], [0.3, 0.07, 0.08]], C_SKIN)
+	_ring_loft(k, [[0.04, 0.05, 0.06], [0.07, 0.1, 0.1], [0.13, 0.108, 0.112], [0.17, 0.106, 0.108]], C_BEARD, Vector3(0, 0, -0.012))
+	for sx in [-0.04, 0.04]:
+		k.box(Vector3(sx - 0.015, 0.205, -0.104), Vector3(sx + 0.015, 0.225, -0.095), C_EYE)
+	k.box(Vector3(-0.015, 0.16, -0.125), Vector3(0.015, 0.205, -0.095), C_SKIN, PolyKit.MATTE, 0, 0.01)
+	k.cylinder(Vector3(0, 0.25, 0), 0.04, 0.115, 0.118, C_JACKET_DK, PolyKit.MATTE, 16)
+	k.cylinder(Vector3(0, 0.28, 0), 0.015, 0.119, 0.119, C_BRASS, PolyKit.METAL, 16, false)
+	k.cylinder(Vector3(0, 0.29, 0), 0.06, 0.125, 0.135, C_WHITE, PolyKit.GLOSS, 16)
+	k.box(Vector3(-0.1, 0.25, -0.2), Vector3(0.1, 0.27, -0.1), C_CAP_PEAK, PolyKit.GLOSS, 0, 0.01)
+	parts["head"] = k.to_mesh(mat)
+	for side in ["l", "r"]:
+		# Arm (pivot at the shoulder): sleeve, cuff, hand.
+		k = PolyKit.new()
+		k.cylinder(Vector3(0, -0.55, 0), 0.6, 0.055, 0.065, C_JACKET, PolyKit.MATTE, 10)
+		k.cylinder(Vector3(0, -0.58, 0), 0.03, 0.056, 0.056, C_WHITE, PolyKit.MATTE, 10)
+		_ring_loft(k, [[-0.7, 0.02, 0.025], [-0.66, 0.045, 0.035], [-0.6, 0.045, 0.035], [-0.58, 0.04, 0.03]], C_SKIN)
+		parts["arm_" + side] = k.to_mesh(mat)
+		# Thigh (pivot at the hip joint).
+		k = PolyKit.new()
+		k.cylinder(Vector3(0, -0.46, 0), 0.5, 0.06, 0.075, C_TROUSER, PolyKit.MATTE, 10)
+		parts["thigh_" + side] = k.to_mesh(mat)
+		# Shin and shoe (pivot at the knee).
+		k = PolyKit.new()
+		k.cylinder(Vector3(0, -0.4, 0), 0.43, 0.05, 0.06, C_TROUSER, PolyKit.MATTE, 10)
+		k.box(Vector3(-0.06, -0.47, -0.17), Vector3(0.06, -0.38, 0.07), C_SHOE, PolyKit.GLOSS, 0, 0.03)
+		k.box(Vector3(-0.062, -0.5, -0.175), Vector3(0.062, -0.47, 0.075), C_SOLE, PolyKit.MATTE, 0, 0.01)
+		parts["shin_" + side] = k.to_mesh(mat)
+	_poly_parts = parts
+	return parts
+
+
+## Closed elliptical loft along Y: rows of [y, half-width x, half-depth z].
+static func _ring_loft(k: PolyKit, rows: Array, c: Color, offset: Vector3 = Vector3.ZERO) -> void:
+	var n := 14
+	var base := k.verts.size()
+	for r in rows:
+		for i in n:
+			var a := TAU * i / n
+			var p := Vector3(cos(a) * r[1], r[0], sin(a) * r[2]) + offset
+			k._v(p, Vector3(cos(a) / r[1], 0.0, sin(a) / r[2]).normalized(), c, PolyKit.MATTE, 0, Vector2.ZERO)
+	for ri in rows.size() - 1:
+		for i in n:
+			var a := base + ri * n + i
+			var b := base + ri * n + (i + 1) % n
+			var cc := base + (ri + 1) * n + (i + 1) % n
+			var d := base + (ri + 1) * n + i
+			k.inds.append_array([a, b, cc, a, cc, d])
+	# Caps.
+	var last := rows.size() - 1
+	var top := Vector3(0, rows[last][0], 0) + offset
+	var bot := Vector3(0, rows[0][0], 0) + offset
+	for i in n:
+		k.tri(top, k.verts[base + last * n + (i + 1) % n], k.verts[base + last * n + i], c)
+		k.tri(bot, k.verts[base + i], k.verts[base + (i + 1) % n], c)
