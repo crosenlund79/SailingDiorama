@@ -84,4 +84,4 @@ jobs:
         with:
           name: ${{ steps.n.outputs.artifact }}
           path: build/SailingDiorama/
-          retention-days: 90
+          retention-days: 3
