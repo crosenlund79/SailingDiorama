@@ -1,0 +1,7 @@
+{
+  "schema": "frogbox.gdt.config/2",
+  "enabled": true,
+  "public_name": "Sailing Diorama",
+  "project_id": "p-cafdd3a796",
+  "tracker_repo": "crosenlund79/GameDevTracker"
+}
